@@ -78,7 +78,7 @@ function onFileChange(event: Event) {
 }
 
 async function openBlank() {
-  await open(await createBlankImage())
+  await open(createBlankImage())
   store.tool = 'draw'
 }
 
@@ -91,7 +91,7 @@ async function startNew() {
 }
 
 async function openSample() {
-  await open(await createSampleImage())
+  await open(createSampleImage())
 }
 
 const isDragging = useImageDrop((file) => void open(file))
