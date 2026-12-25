@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <linearGradient id="rainbow" gradientUnits="userSpaceOnUse" x1="6" y1="0" x2="26" y2="0">
+    <stop offset="0" stop-color="#ef4444" />
+    <stop offset=".3" stop-color="#facc15" />
+    <stop offset=".6" stop-color="#22c55e" />
+    <stop offset="1" stop-color="#3b82f6" />
+  </linearGradient>
+  <rect width="32" height="32" rx="7" fill="#171717" />
+  <path
+    d="M7.5 20.5C10 9 14.5 9 16 16S22 23 24.5 11.5"
+    fill="none"
+    stroke="url(#rainbow)"
+    stroke-width="6"
+    stroke-linecap="round"
+  />
+</svg>
