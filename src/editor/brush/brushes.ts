@@ -11,7 +11,7 @@ import {
   walk,
   type Dab,
 } from './stroke-path'
-import type { BrushStyle, BrushType } from './types'
+import type { BrushStyle, BrushType } from '../types'
 
 /** 1 回の fill か stroke で描ける形。d は SVG のパス */
 export interface Layer {

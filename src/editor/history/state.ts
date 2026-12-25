@@ -1,4 +1,4 @@
-import { FILTER_NAMES, type FilterName } from './types'
+import { FILTER_NAMES, type FilterName } from '../types'
 
 export interface EditorState {
   filter: FilterName

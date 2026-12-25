@@ -2,8 +2,8 @@ import { BaseBrush, type Canvas, type Point, type TPointerEvent } from 'fabric'
 
 import { getTexture, renderStroke, type StrokeShape } from './brushes'
 import { BrushStroke, drawLayers } from './BrushStroke'
-import type { Size } from './geometry'
-import type { BrushStyle } from './types'
+import type { Size } from '../geometry'
+import type { BrushStyle } from '../types'
 
 /** これより近い点は省く（シーン座標） */
 const MIN_DISTANCE = 2

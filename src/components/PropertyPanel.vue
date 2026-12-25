@@ -10,7 +10,7 @@ import FilterPanel from '@/components/FilterPanel.vue'
 import TextPanel from '@/components/TextPanel.vue'
 import { Button } from '@/components/ui/button'
 import { usePanelRect } from '@/composables/usePanelRect'
-import { brushLabel } from '@/editor/brushes'
+import { brushLabel } from '@/editor/brush/brushes'
 import { fitRect, MARGIN, resizeRect, type Edges, type Rect } from '@/lib/rect'
 import { useEditorStore } from '@/stores/editor'
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { brushLabel, isStamp, renderStroke } from '@/editor/brushes'
+import { brushLabel, isStamp, renderStroke } from '@/editor/brush/brushes'
 import { BRUSH_TYPES, type BrushType } from '@/editor/types'
 
 const model = defineModel<BrushType>({ required: true })

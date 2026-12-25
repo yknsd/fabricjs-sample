@@ -6,9 +6,9 @@ import {
   WebGLFilterBackend,
 } from 'fabric'
 
-import { scaleToEdge, type Size } from './geometry'
+import { scaleToEdge, type Size } from '../geometry'
 import { Comic, Halftone, Manga, Painting, Poster, Sketch } from './shader-filters'
-import { FILTER_NAMES, type FilterName } from './types'
+import { FILTER_NAMES, type FilterName } from '../types'
 
 type AnyFilter = InstanceType<(typeof filters)['BaseFilter']>
 

@@ -2,7 +2,7 @@
 import BrushPicker from '@/components/BrushPicker.vue'
 import ColorField from '@/components/ColorField.vue'
 import SliderField from '@/components/SliderField.vue'
-import { isMulticolor } from '@/editor/brushes'
+import { isMulticolor } from '@/editor/brush/brushes'
 import { useEditorStore } from '@/stores/editor'
 
 const store = useEditorStore()

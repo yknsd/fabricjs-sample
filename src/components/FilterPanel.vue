@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { createFilterThumbnails } from '@/editor/filters'
+import { createFilterThumbnails } from '@/editor/filter/filters'
 import { FILTER_NAMES } from '@/editor/types'
 import { useEditorStore } from '@/stores/editor'
 
