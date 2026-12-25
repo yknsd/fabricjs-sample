@@ -216,7 +216,7 @@ function renderSpray({ points, color, width, seed }: StrokeShape): Layer[] {
 function renderRainbow({ points, width }: StrokeShape): Layer[] {
   const layers: Layer[] = []
   let previous: { x: number; y: number } | undefined
-  for (const { x, y, distance } of walk(points, Math.max(width * 0.4, 4))) {
+  for (const { x, y, distance } of walk(points, 3)) {
     const from = previous ?? { x: x - 0.1, y }
     layers.push({
       d: `M${at(from.x, from.y)}L${at(x, y)}`,

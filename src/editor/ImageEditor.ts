@@ -15,6 +15,7 @@ import { BrushStroke } from './BrushStroke'
 import { createFilters } from './filters'
 import { clamp, fitTransform, scaleToEdge, type Size } from './geometry'
 import { History } from './history'
+import type { Pinch } from './pinch'
 import { parseState, type EditorState } from './state'
 import { StrokeBrush } from './StrokeBrush'
 import type {
@@ -77,6 +78,7 @@ export class ImageEditor {
   #panFrom: Point | null = null
   #commitTimer: ReturnType<typeof setTimeout> | undefined
   #restoreId = 0
+  #isErasingCanceled = false
 
   constructor(element: HTMLCanvasElement, options: ImageEditorOptions) {
     const { source, viewport } = options
@@ -208,6 +210,21 @@ export class ImageEditor {
     this.#notifyZoom()
   }
 
+  /** 2 本目の指が触れたとき、1 本目で始まった操作を取り消す */
+  cancelInteraction(): void {
+    this.#strokeBrush.cancel()
+    this.#isErasingCanceled = true
+    this.#panFrom = null
+    const active = this.#canvas.getActiveObject()
+    if (active && isBlankText(active)) this.clearSelection()
+  }
+
+  /** 2 本の指の動きに合わせて、拡大と移動を同時に行う */
+  pinch(from: Pinch, to: Pinch): void {
+    this.#panBy(new Point(to.x - from.x, to.y - from.y))
+    this.zoomBy(to.distance / from.distance, new Point(to.x, to.y))
+  }
+
   async export(format: ExportFormat): Promise<Blob> {
     this.#flush()
 
@@ -248,9 +265,13 @@ export class ImageEditor {
       if (e.ctrlKey || e.metaKey) this.zoomBy(Math.exp(-e.deltaY * 0.01), viewportPoint)
       else this.#panBy(new Point(-e.deltaX, -e.deltaY))
     })
+    this.#eraser.on('start', () => {
+      this.#isErasingCanceled = false
+    })
     this.#eraser.on('end', (event) => {
       event.preventDefault()
-      void this.#erase(event.detail)
+      if (this.#isErasingCanceled) this.#canvas.requestRenderAll()
+      else void this.#erase(event.detail)
     })
     canvas.on('object:modified', () => {
       this.#commit()
@@ -471,6 +492,7 @@ function applyControlStyle(object: FabricObject): void {
     cornerStrokeColor: ACCENT_COLOR,
     cornerStyle: 'circle',
     cornerSize: 10,
+    touchCornerSize: 36,
     transparentCorners: false,
   })
   if (object instanceof Textbox) object.setControlsVisibility({ mt: false, mb: false })

@@ -104,7 +104,7 @@ onMounted(async () => {
 
 <template>
   <TooltipProvider :delay-duration="400">
-    <main class="bg-muted dark:bg-background relative h-dvh overflow-hidden">
+    <main class="bg-muted dark:bg-background relative h-dvh overflow-hidden select-none">
       <EditorWorkspace
         v-if="image"
         :key="image.id"

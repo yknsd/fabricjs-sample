@@ -51,6 +51,12 @@ export class StrokeBrush extends BaseBrush {
     return false
   }
 
+  /** 描いている途中の線を取り消す */
+  cancel(): void {
+    this.#shape = null
+    this.canvas.clearContext(this.canvas.contextTop)
+  }
+
   override _render(): void {
     if (!this.#shape) return
     const context = this.canvas.contextTop

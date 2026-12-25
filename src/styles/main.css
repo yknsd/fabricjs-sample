@@ -78,6 +78,15 @@
 }
 
 @layer base {
+  html {
+    /* 描いている間に、引っ張って更新などが動くのを防ぐ */
+    overscroll-behavior: none;
+    -webkit-touch-callout: none;
+  }
+  button,
+  label {
+    touch-action: manipulation;
+  }
   * {
     @apply border-border outline-ring/50;
   }

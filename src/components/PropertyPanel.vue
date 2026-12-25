@@ -33,6 +33,7 @@ const titles = {
         v-if="store.selectionKind"
         variant="destructive"
         size="icon-sm"
+        class="pointer-coarse:size-9"
         aria-label="Delete selection"
         title="Delete selection"
         @click="$emit('remove')"

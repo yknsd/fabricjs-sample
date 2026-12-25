@@ -60,7 +60,7 @@ const descriptions: Record<ExportFormat, string> = {
       </FloatingBar>
       <DropdownMenu>
         <DropdownMenuTrigger as-child>
-          <Button class="pointer-events-auto h-11 rounded-xl px-4 shadow-sm">
+          <Button class="pointer-events-auto h-11 rounded-xl px-4 shadow-sm pointer-coarse:h-12.5">
             <Download aria-hidden="true" />
             Export
           </Button>
@@ -69,7 +69,7 @@ const descriptions: Record<ExportFormat, string> = {
           <DropdownMenuItem
             v-for="format in EXPORT_FORMATS"
             :key="format"
-            class="justify-between"
+            class="justify-between pointer-coarse:py-3"
             @select="$emit('export', format)"
           >
             {{ format.toUpperCase() }}

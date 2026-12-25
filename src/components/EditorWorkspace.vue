@@ -6,6 +6,7 @@ import ToolBar from '@/components/ToolBar.vue'
 import TopBar from '@/components/TopBar.vue'
 import ZoomControls from '@/components/ZoomControls.vue'
 import { useImageEditor } from '@/composables/useImageEditor'
+import { usePinch } from '@/composables/usePinch'
 import { useShortcuts } from '@/composables/useShortcuts'
 import type { Size } from '@/editor/geometry'
 import { baseName } from '@/editor/image-file'
@@ -38,9 +39,11 @@ const editor = useImageEditor({
   },
 })
 
+usePinch(stage, editor)
+
 /** ツールバーや設定パネルと重ならない領域に画像を収める */
 function getInsets({ width, height }: Size): Insets {
-  if (width >= DESKTOP_WIDTH) return { top: 76, right: 296, bottom: 80, left: 24 }
+  if (width >= DESKTOP_WIDTH) return { top: 76, right: 312, bottom: 80, left: 24 }
   return { top: 72, right: 16, bottom: Math.min(360, height * 0.45), left: 16 }
 }
 
@@ -85,7 +88,7 @@ useShortcuts({
 
 <template>
   <div class="relative h-full">
-    <div ref="stage" class="absolute inset-0 overflow-hidden">
+    <div ref="stage" class="absolute inset-0 touch-none overflow-hidden">
       <div>
         <canvas ref="canvas" />
       </div>
@@ -101,7 +104,7 @@ useShortcuts({
       @export="exportImage"
     />
     <PropertyPanel
-      class="absolute max-lg:inset-x-3 max-lg:bottom-18 max-lg:max-h-[calc(45%-4.5rem)] lg:top-19 lg:right-3 lg:max-h-[calc(100%-10rem)] lg:w-64"
+      class="absolute max-lg:inset-x-3 max-lg:bottom-18 max-lg:max-h-[calc(45%-4.5rem)] lg:top-19 lg:right-3 lg:max-h-[calc(100%-10rem)] lg:w-72"
       :source="source"
       @remove="remove"
     />

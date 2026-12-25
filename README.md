@@ -5,7 +5,7 @@ Images are processed in the browser and are never uploaded.
 
 **Demo:** https://yknsd.github.io/fabricjs-sample/
 
-![The editor with a text object selected](docs/screenshot.png)
+![A drawing made with the rainbow, crayon, spray, star and heart brushes](docs/screenshot.png)
 
 ## Features
 
@@ -14,7 +14,7 @@ Images are processed in the browser and are never uploaded.
 - An eraser that affects drawings and text but keeps the image
 - Text and image filters
 - Undo and redo, including filter and style changes
-- Zoom and pan with a mouse, trackpad or keyboard
+- Zoom and pan with a mouse, trackpad, keyboard or two fingers
 - Open images by file picker, drag and drop, or paste
 - Autosave to IndexedDB, restored on the next visit
 - Export to JPEG, PNG, SVG and JSON. JPEG and PNG keep the source resolution (up to 4096px)
