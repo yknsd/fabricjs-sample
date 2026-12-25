@@ -5,12 +5,13 @@ Images are processed in the browser and are never uploaded.
 
 **Demo:** https://yknsd.github.io/fabricjs-sample/
 
-![A drawing made with the rainbow, crayon, spray, star and heart brushes](docs/screenshot.png)
+![A drawing made with the rainbow, grass, flower, bubble, star and heart brushes](docs/screenshot.png)
 
 ## Features
 
 - Start from a blank canvas or an image
-- Eight brushes: pen, brush, marker, crayon, spray, rainbow, star and heart
+- 24 brushes, from pencil, crayon and watercolor to neon, grass and flower stamps
+- A panel you can move and resize: more hues as it gets wider, more shades as it gets taller
 - An eraser that affects drawings and text but keeps the image
 - Text and image filters
 - Undo and redo, including filter and style changes

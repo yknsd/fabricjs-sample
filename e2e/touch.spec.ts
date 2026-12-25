@@ -79,3 +79,16 @@ test('has buttons large enough for fingers', async ({ page }) => {
     expect(box?.width, name).toBeGreaterThanOrEqual(44)
   }
 })
+
+test('moves the panel with a finger', async ({ page }) => {
+  const panel = page.getByRole('complementary', { name: 'Brush' })
+  const before = await panel.boundingBox()
+  const [x, y] = [(before?.x ?? 0) + 200, (before?.y ?? 0) + 30]
+
+  await send('touchStart', [x, y])
+  for (let i = 1; i <= 5; i++) await send('touchMove', [x - i * 60, y + i * 10])
+  await send('touchEnd')
+
+  await expect.poll(async () => (await panel.boundingBox())?.x).toBe((before?.x ?? 0) - 300)
+  await expect(button(page, 'Undo')).toBeDisabled()
+})

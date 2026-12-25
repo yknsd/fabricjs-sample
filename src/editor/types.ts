@@ -17,13 +17,29 @@ export interface TextStyle {
 
 export const BRUSH_TYPES = [
   'pen',
+  'pencil',
   'brush',
+  'calligraphy',
   'marker',
   'crayon',
+  'watercolor',
   'spray',
+  'neon',
+  'dashed',
+  'dotted',
+  'double',
+  'zigzag',
+  'grass',
   'rainbow',
+  'confetti',
+  'bubble',
   'star',
   'heart',
+  'flower',
+  'leaf',
+  'paw',
+  'note',
+  'snow',
 ] as const
 export type BrushType = (typeof BRUSH_TYPES)[number]
 

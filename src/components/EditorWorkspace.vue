@@ -6,6 +6,7 @@ import ToolBar from '@/components/ToolBar.vue'
 import TopBar from '@/components/TopBar.vue'
 import ZoomControls from '@/components/ZoomControls.vue'
 import { useImageEditor } from '@/composables/useImageEditor'
+import { usePanelRect } from '@/composables/usePanelRect'
 import { usePinch } from '@/composables/usePinch'
 import { useShortcuts } from '@/composables/useShortcuts'
 import type { Size } from '@/editor/geometry'
@@ -14,7 +15,6 @@ import type { ExportFormat, Insets, Tool } from '@/editor/types'
 import { useEditorStore } from '@/stores/editor'
 import { downloadBlob } from '@/utils/download'
 
-const DESKTOP_WIDTH = 1024
 const ZOOM_STEP = 1.25
 
 const props = defineProps<{
@@ -27,6 +27,7 @@ const emit = defineEmits<{ new: []; open: []; save: [state: string] }>()
 const store = useEditorStore()
 const stage = useTemplateRef('stage')
 const canvas = useTemplateRef('canvas')
+const { rect: panelRect, dock } = usePanelRect()
 const editor = useImageEditor({
   stage,
   canvas,
@@ -41,10 +42,24 @@ const editor = useImageEditor({
 
 usePinch(stage, editor)
 
-/** ツールバーや設定パネルと重ならない領域に画像を収める */
+/** ツールバーと、端に寄せた設定パネルに重ならない領域に画像を収める */
 function getInsets({ width, height }: Size): Insets {
-  if (width >= DESKTOP_WIDTH) return { top: 76, right: 312, bottom: 80, left: 24 }
-  return { top: 72, right: 16, bottom: Math.min(360, height * 0.45), left: 16 }
+  const margin = width >= 640 ? 24 : 16
+  const insets = { top: 76, right: margin, bottom: 80, left: margin }
+  // 広げたパネルのために絵が小さくなりすぎるときは、重なりを許す
+  const side = Math.min(panelRect.value.width + margin, width * 0.4)
+  if (dock.value === 'right') insets.right = side
+  if (dock.value === 'left') insets.left = side
+  if (dock.value === 'bottom') {
+    insets.bottom = Math.min(panelRect.value.height + 88, height * 0.55)
+  }
+  return insets
+}
+
+function updateInsets() {
+  if (!stage.value) return
+  const viewport = { width: stage.value.clientWidth, height: stage.value.clientHeight }
+  editor.value?.resize(viewport, getInsets(viewport))
 }
 
 async function exportImage(format: ExportFormat) {
@@ -103,16 +118,12 @@ useShortcuts({
       @redo="redo"
       @export="exportImage"
     />
-    <PropertyPanel
-      class="absolute max-lg:inset-x-3 max-lg:bottom-18 max-lg:max-h-[calc(45%-4.5rem)] lg:top-19 lg:right-3 lg:max-h-[calc(100%-10rem)] lg:w-72"
-      :source="source"
-      @remove="remove"
-    />
     <div
       class="pointer-events-none absolute inset-x-3 bottom-3 flex justify-center gap-2 max-sm:justify-between"
     >
       <ToolBar />
       <ZoomControls @zoom-in="zoomIn" @zoom-out="zoomOut" @fit="fit" />
     </div>
+    <PropertyPanel :source="source" @remove="remove" @moved="updateInsets" />
   </div>
 </template>

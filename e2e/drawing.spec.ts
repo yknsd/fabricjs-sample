@@ -2,7 +2,9 @@ import { readFile } from 'node:fs/promises'
 
 import { expect, test, type Page } from '@playwright/test'
 
-const BRUSHES = ['pen', 'brush', 'marker', 'crayon', 'spray', 'rainbow', 'star', 'heart']
+import { BRUSH_TYPES } from '../src/editor/types'
+
+const BRUSHES = BRUSH_TYPES
 
 const canvas = (page: Page) => page.locator('canvas.upper-canvas')
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
@@ -63,8 +65,8 @@ test.afterEach(() => {
 
 test('draws with every brush and restores the drawing', async ({ page }) => {
   for (const [index, name] of BRUSHES.entries()) {
-    await page.getByText(name, { exact: true }).click()
-    const y = 150 + index * 55
+    await page.getByTitle(name, { exact: true }).click()
+    const y = 130 + index * 20
     await drag(page, [200, y], [500, y])
   }
   expect((await exportedStrokes(page)).map(({ brushType }) => brushType)).toEqual(BRUSHES)
@@ -86,7 +88,7 @@ test('changes the brush of a selected stroke', async ({ page }) => {
   await drag(page, [250, 300], [500, 300])
   await button(page, 'Select').click()
   await canvas(page).click({ position: { x: 400, y: 300 } })
-  await page.getByText('crayon', { exact: true }).click()
+  await page.getByTitle('crayon', { exact: true }).click()
 
   expect((await exportedStrokes(page))[0]?.brushType).toBe('crayon')
 })
@@ -130,4 +132,89 @@ test('asks before replacing a drawing with a new one', async ({ page }) => {
   await button(page, 'New drawing').click()
   await expect(button(page, 'Undo')).toBeDisabled()
   expect(await exportedStrokes(page)).toHaveLength(0)
+})
+
+test('shows more colors as the panel grows and remembers its size', async ({ page }) => {
+  const panel = page.getByRole('complementary', { name: 'Brush' })
+  const colors = panel.getByRole('group', { name: 'Color' }).getByRole('button')
+  const box = async () => (await panel.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 }
+  const before = await colors.count()
+
+  const { x, y, height } = await box()
+  await drag(page, [x + 5, y + height - 5], [x - 195, y + height + 95])
+  const after = await box()
+  expect(after.width).toBeGreaterThan(450)
+  expect(await colors.count()).toBeGreaterThan(before * 2)
+  await button(page, 'Purple').click()
+
+  const width = page.getByRole('separator', { name: 'Resize from left' })
+  await width.press('ArrowRight')
+  await expect.poll(async () => (await box()).width).toBe(after.width - 32)
+
+  await drag(page, [300, 300], [400, 300])
+  await page.reload()
+  await button(page, 'Draw').click()
+  await expect.poll(async () => (await box()).width).toBe(after.width - 32)
+
+  const bottom = (await box()).y + (await box()).height
+  await drag(page, [(await box()).x + 5, bottom - 5], [1200, 100])
+  const swatch = await button(page, 'Red').boundingBox()
+  const label = await panel.getByText('Size', { exact: true }).boundingBox()
+  expect((swatch?.y ?? 0) + (swatch?.height ?? 0)).toBeLessThanOrEqual(label?.y ?? 0)
+
+  await panel.getByRole('heading').dblclick()
+  await expect(colors).toHaveCount(before)
+})
+
+test('moves the panel over the image and resizes it from every side', async ({ page }) => {
+  const panel = page.getByRole('complementary', { name: 'Brush' })
+  const box = async () => {
+    const { x, y, width, height } = (await panel.boundingBox()) ?? {
+      x: 0,
+      y: 0,
+      width: 0,
+      height: 0,
+    }
+    return { left: x, top: y, right: x + width, bottom: y + height }
+  }
+  const initial = await box()
+
+  await drag(page, [initial.left + 150, initial.top + 30], [initial.left - 350, initial.top + 60])
+  const moved = await box()
+  expect(moved).toEqual({
+    left: initial.left - 500,
+    top: initial.top + 30,
+    right: initial.right - 500,
+    bottom: initial.bottom + 30,
+  })
+
+  const { left, top, right, bottom } = moved
+  const middle = (left + right) / 2
+  await drag(page, [middle + 60, top], [middle + 60, top - 40])
+  await drag(page, [right, top + 200], [right + 60, top + 200])
+  await drag(page, [middle, bottom], [middle, bottom - 50])
+  await drag(page, [left, top + 200], [left - 30, top + 200])
+  expect(await box()).toEqual({
+    left: left - 30,
+    top: top - 40,
+    right: right + 60,
+    bottom: bottom - 50,
+  })
+
+  await drag(page, [right + 58, bottom - 52], [right + 98, bottom - 12])
+  await drag(page, [left - 28, top - 38], [left + 12, top + 2])
+  const resized = { left: left + 10, top, right: right + 100, bottom: bottom - 10 }
+  expect(await box()).toEqual(resized)
+
+  // パネルを動かしても、絵には何も描かれない
+  await expect(button(page, 'Undo')).toBeDisabled()
+
+  await page.setViewportSize({ width: 1040, height: 640 })
+  const fitted = await box()
+  expect(fitted.right).toBeLessThanOrEqual(1040)
+  expect(fitted.bottom).toBeLessThanOrEqual(640)
+
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await panel.getByRole('heading').dblclick()
+  expect(await box()).toEqual(initial)
 })

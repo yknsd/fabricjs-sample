@@ -3,6 +3,12 @@
 @import '@fontsource-variable/geist';
 
 @custom-variant dark (&:is(.dark *));
+/* 設定パネルが低いとき。ブラシの一覧を横に送る形にする */
+@custom-variant short {
+  @container (max-height: 19rem) {
+    @slot;
+  }
+}
 
 @theme inline {
   --font-sans: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
