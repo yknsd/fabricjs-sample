@@ -1,7 +1,7 @@
 import { classRegistry, FabricObject } from 'fabric'
 
 import { renderStroke, strokeReach, type Layer, type StrokeShape } from './brushes'
-import type { BrushStyle, BrushType } from './types'
+import type { BrushStyle, BrushType } from '../types'
 
 const SHAPE_PROPS = [
   'brushType',

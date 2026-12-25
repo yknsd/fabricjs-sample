@@ -10,7 +10,7 @@ import FilterPanel from '@/components/FilterPanel.vue'
 import TextPanel from '@/components/TextPanel.vue'
 import { Button } from '@/components/ui/button'
 import { usePanelRect } from '@/composables/usePanelRect'
-import { brushLabel } from '@/editor/brushes'
+import { brushLabel } from '@/editor/brush/brushes'
 import { fitRect, MARGIN, resizeRect, type Edges, type Rect } from '@/lib/rect'
 import { useEditorStore } from '@/stores/editor'
 
@@ -43,12 +43,12 @@ const titles = {
   multiple: 'Selection',
 }
 
-/** 色の一覧があるパネルだけ、高さを変えられる。他は中身に合わせる */
-const hasPalette = computed(() => store.panel === 'draw' || store.panel === 'text')
-const edges = computed(() => EDGES.filter(({ edges }) => hasPalette.value || 'x' in edges))
+/** 一覧があるパネルだけ、高さを変えられる。他は中身に合わせる */
+const hasList = computed(() => ['text', 'draw', 'filter'].includes(store.panel ?? ''))
+const edges = computed(() => EDGES.filter(({ edges }) => hasList.value || 'x' in edges))
 
 const position = computed(() => {
-  if (hasPalette.value) return rect.value
+  if (hasList.value) return rect.value
   const { y, height } = rect.value
   const isAtBottom = isDefault.value && layout.value === 'bottom'
   const top = isAtBottom ? y + height - renderedHeight.value : y
@@ -74,12 +74,12 @@ function endMove() {
 
 function moveBy(x: number, y: number) {
   const next = fitRect({ ...initial, x: initial.x + x, y: initial.y + y }, viewport.value)
-  rect.value = { ...next, height: hasPalette.value ? next.height : rect.value.height }
+  rect.value = { ...next, height: hasList.value ? next.height : rect.value.height }
 }
 
 function resizeBy(edges: Edges, x: number, y: number) {
   const next = resizeRect(initial, edges, { x, y }, viewport.value)
-  rect.value = { ...next, height: hasPalette.value ? next.height : rect.value.height }
+  rect.value = { ...next, height: hasList.value ? next.height : rect.value.height }
 }
 
 function moveByKey(event: KeyboardEvent) {
@@ -112,7 +112,7 @@ function resetRect() {
       left: `${position.x}px`,
       top: `${position.y}px`,
       width: `${position.width}px`,
-      height: hasPalette ? `${position.height}px` : undefined,
+      height: hasList ? `${position.height}px` : undefined,
       maxHeight: `${viewport.height - MARGIN * 2}px`,
     }"
     :data-moving="isMoving"
@@ -159,7 +159,7 @@ function resetRect() {
 
     <div
       class="flex min-h-0 flex-1 flex-col gap-4 overflow-x-hidden overflow-y-auto px-4 pt-2 pb-4"
-      :class="{ '[container-type:size]': hasPalette }"
+      :class="{ '@container-size': hasList }"
     >
       <TextPanel v-if="store.panel === 'text'" />
       <DrawPanel v-else-if="store.panel === 'draw'" />
@@ -180,11 +180,11 @@ function resetRect() {
       @drag="(x, y) => resizeBy(edge.edges, x, y)"
       @end="$emit('moved')"
     />
-    <template v-if="hasPalette">
+    <template v-if="hasList">
       <DragHandle
         v-for="corner in CORNERS"
         :key="corner.class"
-        class="text-muted-foreground/60 hover:text-foreground absolute size-5 p-[7px] pointer-coarse:size-8"
+        class="text-muted-foreground/60 hover:text-foreground absolute size-5 p-1.75 pointer-coarse:size-8"
         :class="corner.class"
         @start="start"
         @drag="(x, y) => resizeBy(corner.edges, x, y)"

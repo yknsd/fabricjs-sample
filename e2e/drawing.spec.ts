@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 
 import { expect, test, type Page } from '@playwright/test'
 
-import { brushLabel } from '../src/editor/brushes'
+import { brushLabel } from '../src/editor/brush/brushes'
 import { BRUSH_TYPES } from '../src/editor/types'
 
 const BRUSHES = BRUSH_TYPES

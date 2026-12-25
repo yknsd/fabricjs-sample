@@ -11,13 +11,13 @@ import {
   type TPointerEventInfo,
 } from 'fabric'
 
-import { BrushStroke } from './BrushStroke'
-import { createFilters } from './filters'
+import { BrushStroke } from './brush/BrushStroke'
+import { createFilters } from './filter/filters'
 import { clamp, fitTransform, scaleToEdge, type Size } from './geometry'
-import { History } from './history'
+import { History } from './history/history'
 import type { Pinch } from './pinch'
-import { parseState, type EditorState } from './state'
-import { StrokeBrush } from './StrokeBrush'
+import { parseState, type EditorState } from './history/state'
+import { StrokeBrush } from './brush/StrokeBrush'
 import type {
   BrushStyle,
   ExportFormat,

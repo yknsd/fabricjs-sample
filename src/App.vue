@@ -7,10 +7,10 @@ import EmptyState from '@/components/EmptyState.vue'
 import { Button } from '@/components/ui/button'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useImageDrop } from '@/composables/useImageDrop'
-import { createBlankImage } from '@/editor/blank-image'
-import { ACCEPTED_IMAGE_TYPES, ImageFileError, loadImageFile } from '@/editor/image-file'
-import { createSampleImage } from '@/editor/sample-image'
-import { parseState } from '@/editor/state'
+import { createBlankImage } from '@/editor/image/blank-image'
+import { ACCEPTED_IMAGE_TYPES, ImageFileError, loadImageFile } from '@/editor/image/image-file'
+import { createSampleImage } from '@/editor/image/sample-image'
+import { parseState } from '@/editor/history/state'
 import { loadDraft, saveDraftFile, saveDraftState } from '@/services/draft-storage'
 import { useEditorStore } from '@/stores/editor'
 
@@ -78,7 +78,7 @@ function onFileChange(event: Event) {
 }
 
 async function openBlank() {
-  await open(await createBlankImage())
+  await open(createBlankImage())
   store.tool = 'draw'
 }
 
@@ -91,7 +91,7 @@ async function startNew() {
 }
 
 async function openSample() {
-  await open(await createSampleImage())
+  await open(createSampleImage())
 }
 
 const isDragging = useImageDrop((file) => void open(file))

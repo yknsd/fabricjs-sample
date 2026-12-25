@@ -1,11 +1,14 @@
+import { canvasToFile } from './canvas-file'
+
 /** 手元に画像がなくても試せるように、サンプルの風景を描く */
-export async function createSampleImage(): Promise<File> {
+export function createSampleImage(): File {
   const width = 1600
   const height = 1067
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
-  const context = canvas.getContext('2d')
+  // すぐに読み出すため、GPU との往復を避ける
+  const context = canvas.getContext('2d', { willReadFrequently: true })
   if (!context) throw new Error('Canvas is not supported')
 
   const sky = context.createLinearGradient(0, 0, 0, height)
@@ -39,9 +42,5 @@ export async function createSampleImage(): Promise<File> {
     context.fill()
   }
 
-  const blob = await new Promise<Blob | null>((resolve) => {
-    canvas.toBlob(resolve, 'image/jpeg', 0.92)
-  })
-  if (!blob) throw new Error('Failed to create the sample image')
-  return new File([blob], 'sample.jpg', { type: blob.type })
+  return canvasToFile(canvas, 'sample.jpg', 'image/jpeg')
 }

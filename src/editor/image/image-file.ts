@@ -1,4 +1,4 @@
-import { scaleToEdge } from './geometry'
+import { scaleToEdge } from '../geometry'
 
 export const ACCEPTED_IMAGE_TYPES = ['image/png', 'image/jpeg']
 export const MAX_FILE_SIZE = 10 * 1024 * 1024

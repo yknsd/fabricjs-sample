@@ -1,4 +1,4 @@
-import { clamp } from './geometry'
+import { clamp } from '../geometry'
 
 /** mulberry32 */
 export function createRandom(seed: number): () => number {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { createFilterThumbnails } from '@/editor/filters'
+import { createFilterThumbnails } from '@/editor/filter/filters'
 import { FILTER_NAMES } from '@/editor/types'
 import { useEditorStore } from '@/stores/editor'
 
@@ -18,7 +18,7 @@ const thumbnails = createFilterThumbnails(props.source)
     <label
       v-for="name in FILTER_NAMES"
       :key="name"
-      class="group text-muted-foreground has-checked:text-foreground cursor-pointer text-center text-xs capitalize"
+      class="group relative text-muted-foreground has-checked:text-foreground cursor-pointer text-center text-xs capitalize"
     >
       <input v-model="store.filter" type="radio" name="filter" class="sr-only" :value="name" />
       <img

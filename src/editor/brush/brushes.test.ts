@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { renderStroke, strokeReach, type StrokeShape } from './brushes'
-import { BRUSH_TYPES } from './types'
+import { BRUSH_TYPES } from '../types'
 
 const line: StrokeShape = {
   type: 'pen',
