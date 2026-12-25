@@ -17,16 +17,34 @@ describe('useEditorStore', () => {
     expect(store.textStyle).toEqual({ ...before, bold: true })
   })
 
+  it('shows the panel for the tool or the selection', () => {
+    const store = useEditorStore()
+    expect(store.panel).toBeNull()
+
+    store.syncSelection({ kind: 'path', style: { color: '#000000', width: 3 } })
+    expect(store.panel).toBe('draw')
+    expect(store.brush).toEqual({ color: '#000000', width: 3 })
+
+    store.syncSelection({ kind: 'multiple' })
+    expect(store.panel).toBe('multiple')
+
+    store.syncSelection(null)
+    expect(store.panel).toBeNull()
+
+    store.tool = 'filter'
+    expect(store.panel).toBe('filter')
+  })
+
   it('resets image state but keeps style settings for a new image', () => {
     const store = useEditorStore()
     store.tool = 'draw'
     store.filter = 'sepia'
-    store.hasSelection = true
+    store.canUndo = true
     store.updateBrush({ width: 24 })
 
     store.resetForNewImage()
 
-    expect(store).toMatchObject({ tool: 'filter', filter: 'none', hasSelection: false })
+    expect(store).toMatchObject({ tool: 'select', filter: 'none', canUndo: false, panel: null })
     expect(store.brush.width).toBe(24)
   })
 })

@@ -1,40 +1,70 @@
+import { useResizeObserver } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { onBeforeUnmount, onMounted, shallowRef, watch, type ShallowRef } from 'vue'
 
+import type { Size } from '@/editor/geometry'
 import { ImageEditor } from '@/editor/ImageEditor'
+import type { Insets } from '@/editor/types'
 import { useEditorStore } from '@/stores/editor'
 
 interface Options {
+  stage: Readonly<ShallowRef<HTMLElement | null>>
   canvas: Readonly<ShallowRef<HTMLCanvasElement | null>>
   source: HTMLCanvasElement
-  maxDisplayEdge: () => number
+  initialState: string | null
+  getInsets: (viewport: Size) => Insets
+  onSave: (state: string) => void
 }
 
-/** ストアの状態を ImageEditor に反映し、選択の変化をストアに戻す */
-export function useImageEditor({ canvas, source, maxDisplayEdge }: Options) {
+/** ストアの状態を ImageEditor に反映し、キャンバス側の変化をストアに戻す */
+export function useImageEditor(options: Options) {
+  const { stage, canvas, source, initialState, getInsets, onSave } = options
   const store = useEditorStore()
   const { tool, filter, brush, textStyle } = storeToRefs(store)
   // Fabric のオブジェクトを Proxy で包むと、同一性の比較や描画の性能に影響する
   const editor = shallowRef<ImageEditor | null>(null)
 
-  onMounted(() => {
-    if (!canvas.value) return
-    editor.value = new ImageEditor(canvas.value, {
+  function measure(element: HTMLElement): Size {
+    return { width: element.clientWidth, height: element.clientHeight }
+  }
+
+  onMounted(async () => {
+    if (!stage.value || !canvas.value) return
+    const viewport = measure(stage.value)
+    const instance = new ImageEditor(canvas.value, {
       source,
-      maxDisplayEdge: maxDisplayEdge(),
+      viewport,
+      insets: getInsets(viewport),
       textStyle: textStyle.value,
-      onSelectionChange(selection) {
-        store.hasSelection = selection !== null
-        if (selection?.textStyle) store.textStyle = selection.textStyle
+      brush: brush.value,
+      onSelectionChange: store.syncSelection,
+      onToolChange(value) {
+        store.tool = value
+      },
+      onZoomChange(value) {
+        store.zoom = value
+      },
+      onHistoryChange(state) {
+        store.canUndo = state.canUndo
+        store.canRedo = state.canRedo
+        store.filter = state.filter
+        onSave(state.serialized)
       },
     })
-    editor.value.setBrush(brush.value)
+    editor.value = instance
+    if (initialState) await instance.restore(initialState)
+  })
+
+  useResizeObserver(stage, () => {
+    if (!stage.value) return
+    const viewport = measure(stage.value)
+    editor.value?.resize(viewport, getInsets(viewport))
   })
 
   watch(tool, (value) => editor.value?.setTool(value))
   watch(filter, (value) => editor.value?.setFilter(value))
-  watch(brush, (value) => editor.value?.setBrush(value))
-  // 選択を切り替える前に、変更した書式を元のテキストへ反映する
+  // 選択を切り替える前に、変更した設定を元の対象へ反映する
+  watch(brush, (value) => editor.value?.setBrush(value), { flush: 'sync' })
   watch(textStyle, (value) => editor.value?.setTextStyle(value), { flush: 'sync' })
 
   onBeforeUnmount(() => {

@@ -2,8 +2,8 @@ import { readFile } from 'node:fs/promises'
 
 import { expect, test, type Page } from '@playwright/test'
 
-const WIDTH = 1200
-const HEIGHT = 600
+const WIDTH = 1201
+const HEIGHT = 599
 
 interface ExportedObject {
   type: string
@@ -11,20 +11,24 @@ interface ExportedObject {
   textAlign?: string
   fontWeight?: string
   stroke?: string
+  left: number
   filters?: { type: string }[]
 }
+
+const canvas = (page: Page) => page.locator('canvas.upper-canvas')
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 
 async function createImage(page: Page) {
   const base64 = await page.evaluate(
     ([width, height]) => {
-      const canvas = document.createElement('canvas')
-      canvas.width = width
-      canvas.height = height
-      const context = canvas.getContext('2d')
+      const element = document.createElement('canvas')
+      element.width = width
+      element.height = height
+      const context = element.getContext('2d')
       if (!context) throw new Error('2D context is unavailable')
       context.fillStyle = '#3366cc'
       context.fillRect(0, 0, width, height)
-      return canvas.toDataURL('image/png').split(',')[1] ?? ''
+      return element.toDataURL('image/png').split(',')[1] ?? ''
     },
     [WIDTH, HEIGHT] as const,
   )
@@ -32,11 +36,12 @@ async function createImage(page: Page) {
 }
 
 async function exportAs(page: Page, format: string) {
-  await page.getByRole('button', { name: 'Export' }).first().click()
-  await page.getByRole('radio', { name: format }).check()
+  await button(page, 'Export').click()
   const downloading = page.waitForEvent('download')
-  await page.locator('form').getByRole('button', { name: 'Export' }).click()
+  await page.getByRole('menuitem', { name: format }).click()
   const download = await downloading
+  // メニューが閉じるまで、キャンバスとショートカットは操作を受け付けない
+  await expect(page.getByRole('menu')).toBeHidden()
   return { name: download.suggestedFilename(), content: await readFile(await download.path()) }
 }
 
@@ -46,9 +51,36 @@ async function exportedObjects(page: Page) {
 }
 
 async function addText(page: Page, text: string, position: { x: number; y: number }) {
-  await page.getByRole('button', { name: 'Text', exact: true }).click()
-  await page.locator('canvas.upper-canvas').click({ position })
+  await button(page, 'Text').click()
+  await canvas(page).click({ position })
   await page.keyboard.type(text)
+}
+
+async function drag(page: Page, from: [number, number], to: [number, number]) {
+  await page.mouse.move(...from)
+  await page.mouse.down()
+  await page.mouse.move(...to, { steps: 5 })
+  await page.mouse.up()
+}
+
+function savedState(page: Page) {
+  return page.evaluate(
+    () =>
+      new Promise<string>((resolve, reject) => {
+        const opening = indexedDB.open('fabricjs-sample')
+        opening.onerror = () => {
+          reject(new Error('Failed to open the database'))
+        }
+        opening.onsuccess = () => {
+          const database = opening.result
+          const reading = database.transaction('draft').objectStore('draft').get('state')
+          reading.onsuccess = () => {
+            database.close()
+            resolve(String(reading.result))
+          }
+        }
+      }),
+  )
 }
 
 let pageErrors: Error[]
@@ -62,14 +94,15 @@ test.beforeEach(async ({ page }) => {
     mimeType: 'image/png',
     buffer: await createImage(page),
   })
-  await expect(page.locator('canvas.upper-canvas')).toBeVisible()
+  await expect(canvas(page)).toBeVisible()
 })
 
 test.afterEach(() => {
   expect(pageErrors).toEqual([])
 })
 
-test('exports PNG at the source resolution', async ({ page }) => {
+test('exports PNG at the source resolution regardless of zoom', async ({ page }) => {
+  await button(page, 'Zoom in').click()
   const { name, content } = await exportAs(page, 'PNG')
 
   expect(name).toBe('photo.png')
@@ -84,80 +117,154 @@ test('exports JPEG and SVG', async ({ page }) => {
   expect(jpeg.content.subarray(0, 2).toString('hex')).toBe('ffd8')
 
   const svg = await exportAs(page, 'SVG')
-  expect(svg.content.toString()).toContain('<svg')
+  expect(svg.content.toString()).toContain(`width="${String(WIDTH)}"`)
 })
 
-test('applies the selected filter and clears it', async ({ page }) => {
+test('applies a filter and undoes it', async ({ page }) => {
+  await button(page, 'Filter').click()
   await page.getByText('sepia').click()
   expect((await exportedObjects(page))[0]?.filters).toMatchObject([{ type: 'Sepia' }])
 
-  await page.getByRole('button', { name: 'Filter' }).click()
-  await page.getByText('none').click()
+  await button(page, 'Undo').click()
+  await expect(page.getByRole('radio', { name: 'none' })).toBeChecked()
   expect((await exportedObjects(page))[0]?.filters).toEqual([])
 })
 
 test('adds styled text', async ({ page }) => {
-  await addText(page, 'Hello', { x: 200, y: 150 })
-  await page.getByRole('button', { name: 'Bold' }).click()
-  await page.getByRole('button', { name: 'Align right' }).click()
-  await expect(page.getByRole('button', { name: 'Align right' })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  )
+  await addText(page, 'Hello', { x: 300, y: 300 })
+  await button(page, 'Bold').click()
+  await button(page, 'Align right').click()
+  await expect(button(page, 'Align right')).toHaveAttribute('aria-pressed', 'true')
 
   const objects = await exportedObjects(page)
   expect(objects).toHaveLength(2)
   expect(objects[1]).toMatchObject({ text: 'Hello', fontWeight: 'bold', textAlign: 'right' })
 })
 
-test('finishes editing without adding another text box', async ({ page }) => {
-  await addText(page, 'Hello', { x: 200, y: 150 })
-  await page.locator('canvas.upper-canvas').click({ position: { x: 600, y: 300 } })
+test('returns to the select tool after editing text', async ({ page }) => {
+  await addText(page, 'Hello', { x: 300, y: 300 })
+  await canvas(page).click({ position: { x: 700, y: 400 } })
 
+  await expect(button(page, 'Select')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('complementary')).toBeHidden()
   expect(await exportedObjects(page)).toHaveLength(2)
 })
 
-test('discards an empty text box', async ({ page }) => {
-  await addText(page, '', { x: 200, y: 150 })
+test('discards an empty text box without a history entry', async ({ page }) => {
+  await addText(page, '', { x: 300, y: 300 })
+  await page.keyboard.press('Escape')
 
+  await expect(button(page, 'Undo')).toBeDisabled()
   expect(await exportedObjects(page)).toHaveLength(1)
 })
 
-test('shows the style of the selected text', async ({ page }) => {
-  await addText(page, 'First', { x: 200, y: 100 })
-  await page.getByRole('button', { name: 'Bold' }).click()
-  await page.locator('canvas.upper-canvas').click({ position: { x: 700, y: 350 } })
-  await page.getByRole('button', { name: 'Bold' }).click()
-  await expect(page.getByRole('button', { name: 'Bold' })).toHaveAttribute('aria-pressed', 'false')
+test('does not run shortcuts while typing', async ({ page }) => {
+  await addText(page, 'vhtdf0', { x: 300, y: 300 })
 
-  await page.locator('canvas.upper-canvas').click({ position: { x: 200, y: 100 } })
-  await expect(page.getByRole('button', { name: 'Bold' })).toHaveAttribute('aria-pressed', 'true')
+  expect((await exportedObjects(page))[1]?.text).toBe('vhtdf0')
 })
 
-test('draws a stroke with the brush color', async ({ page }) => {
-  await page.getByRole('button', { name: 'Draw' }).click()
-  await page.getByLabel('Color').fill('#ff0000')
-  const box = await page.locator('canvas.upper-canvas').boundingBox()
-  if (!box) throw new Error('The canvas is not visible')
-  await page.mouse.move(box.x + 100, box.y + 100)
-  await page.mouse.down()
-  await page.mouse.move(box.x + 300, box.y + 200, { steps: 5 })
-  await page.mouse.up()
+test('shows the style of the selected text', async ({ page }) => {
+  await addText(page, 'First', { x: 300, y: 250 })
+  await button(page, 'Bold').click()
+  await canvas(page).click({ position: { x: 700, y: 450 } })
+  await addText(page, 'Second', { x: 700, y: 450 })
+  await button(page, 'Bold').click()
+  await expect(button(page, 'Bold')).toHaveAttribute('aria-pressed', 'false')
+  await canvas(page).click({ position: { x: 500, y: 350 } })
 
-  const objects = await exportedObjects(page)
-  expect(objects[1]).toMatchObject({ type: 'Path', stroke: '#ff0000' })
+  await canvas(page).click({ position: { x: 300, y: 250 } })
+  await expect(button(page, 'Bold')).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('undoes and redoes a stroke with the keyboard', async ({ page }) => {
+  await page.keyboard.press('d')
+  await button(page, 'Blue').click()
+  await drag(page, [300, 250], [500, 350])
+  expect((await exportedObjects(page))[1]).toMatchObject({ type: 'Path', stroke: '#3b82f6' })
+
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect(button(page, 'Undo')).toBeDisabled()
+  expect(await exportedObjects(page)).toHaveLength(1)
+
+  await page.keyboard.press('ControlOrMeta+Shift+z')
+  await expect(button(page, 'Undo')).toBeEnabled()
+  expect(await exportedObjects(page)).toHaveLength(2)
+})
+
+test('undoes moving an object', async ({ page }) => {
+  await addText(page, 'Hello', { x: 300, y: 300 })
+  await page.keyboard.press('Escape')
+  const before = (await exportedObjects(page))[1]?.left ?? 0
+
+  await drag(page, [300, 300], [400, 300])
+  expect((await exportedObjects(page))[1]?.left).toBeGreaterThan(before + 50)
+
+  await button(page, 'Undo').click()
+  await expect(button(page, 'Redo')).toBeEnabled()
+  expect((await exportedObjects(page))[1]?.left).toBeCloseTo(before)
+})
+
+test('groups a slider change into one history entry', async ({ page }) => {
+  await addText(page, 'Hello', { x: 300, y: 300 })
+  await page.keyboard.press('Escape')
+  await page.getByRole('slider', { name: 'Size' }).focus()
+  for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowRight')
+  await expect(page.getByText('53', { exact: true })).toBeVisible()
+
+  await button(page, 'Undo').click()
+  await expect(button(page, 'Redo')).toBeEnabled()
+  await expect(button(page, 'Undo')).toBeEnabled()
+  await button(page, 'Undo').click()
+  await expect(button(page, 'Undo')).toBeDisabled()
 })
 
 test('deletes the selection but never the source image', async ({ page }) => {
-  const remove = page.getByRole('button', { name: 'Delete selection' })
-  await page.locator('canvas.upper-canvas').click({ position: { x: 400, y: 200 } })
-  await expect(remove).toBeDisabled()
-
-  await addText(page, 'Hello', { x: 200, y: 150 })
-  await remove.click()
+  await canvas(page).click({ position: { x: 500, y: 350 } })
+  await page.keyboard.press('Delete')
+  await addText(page, 'Hello', { x: 300, y: 300 })
+  await button(page, 'Delete selection').click()
 
   const objects = await exportedObjects(page)
   expect(objects.map(({ type }) => type)).toEqual(['Image'])
+})
+
+test('zooms, pans and fits to the screen', async ({ page }) => {
+  const zoom = page.getByRole('button', { name: /^Fit to screen/ })
+  const fitted = (await zoom.textContent()) ?? ''
+
+  await button(page, 'Zoom in').click()
+  await expect(zoom).not.toHaveText(fitted)
+  await button(page, 'Pan').click()
+  await drag(page, [300, 300], [400, 350])
+  await page.keyboard.press('0')
+  await expect(zoom).toHaveText(fitted)
+})
+
+test('restores the draft after a reload', async ({ page }) => {
+  await addText(page, 'Hello', { x: 300, y: 300 })
+  await page.keyboard.press('Escape')
+  await expect.poll(() => savedState(page)).toContain('Hello')
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'photo.png' })).toBeVisible()
+  await expect(button(page, 'Undo')).toBeEnabled()
+
+  expect((await exportedObjects(page))[1]?.text).toBe('Hello')
+})
+
+test('opens a dropped image', async ({ page }) => {
+  const data = (await createImage(page)).toString('base64')
+  const transfer = await page.evaluateHandle(async (base64) => {
+    const blob = await (await fetch(`data:image/png;base64,${base64}`)).blob()
+    const dataTransfer = new DataTransfer()
+    dataTransfer.items.add(new File([blob], 'dropped.png', { type: 'image/png' }))
+    return dataTransfer
+  }, data)
+  await page.dispatchEvent('main', 'dragover', { dataTransfer: transfer })
+  await expect(page.getByText('Drop to open')).toBeVisible()
+  await page.dispatchEvent('main', 'drop', { dataTransfer: transfer })
+
+  await expect(page.getByRole('heading', { name: 'dropped.png' })).toBeVisible()
 })
 
 test('reports a file that is not a readable image', async ({ page }) => {

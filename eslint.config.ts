@@ -8,5 +8,14 @@ export default defineConfigWithVueTs(
   js.configs.recommended,
   vue.configs['flat/recommended'],
   vueTsConfigs.strictTypeChecked,
+  {
+    // shadcn-vue が生成したコードは、更新時に差分を比べやすいように元のまま保つ
+    files: ['src/components/ui/**'],
+    rules: {
+      'vue/multi-word-component-names': 'off',
+      'vue/no-template-shadow': 'off',
+      'vue/require-default-prop': 'off',
+    },
+  },
   prettier,
 )

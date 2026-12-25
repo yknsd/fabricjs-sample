@@ -1,22 +1,38 @@
 import { describe, expect, it } from 'vitest'
 
-import { fitScale } from './geometry'
+import { clamp, fitTransform, scaleToEdge } from './geometry'
 
-describe('fitScale', () => {
-  it('shrinks the longest edge to max', () => {
-    expect(fitScale({ width: 4000, height: 1000 }, { max: 800 })).toBe(0.2)
-    expect(fitScale({ width: 1000, height: 4000 }, { max: 800 })).toBe(0.2)
+describe('scaleToEdge', () => {
+  it('matches the longest edge', () => {
+    expect(scaleToEdge({ width: 4000, height: 1000 }, 1000)).toBe(0.25)
+    expect(scaleToEdge({ width: 100, height: 200 }, 1000)).toBe(5)
+  })
+})
+
+describe('clamp', () => {
+  it.each([
+    [5, 5],
+    [-1, 0],
+    [11, 10],
+  ])('limits %d to %d', (value, expected) => {
+    expect(clamp(value, 0, 10)).toBe(expected)
+  })
+})
+
+describe('fitTransform', () => {
+  const content = { width: 1000, height: 500 }
+
+  it('centers the content in the area left by the insets', () => {
+    const insets = { top: 100, right: 300, bottom: 100, left: 100 }
+
+    expect(fitTransform(content, { width: 900, height: 700 }, insets)).toEqual([
+      0.5, 0, 0, 0.5, 100, 225,
+    ])
   })
 
-  it('enlarges the longest edge to min', () => {
-    expect(fitScale({ width: 160, height: 80 }, { min: 320, max: 800 })).toBe(2)
-  })
+  it('stays positive when the insets exceed the viewport', () => {
+    const insets = { top: 500, right: 500, bottom: 500, left: 500 }
 
-  it('keeps the size when it is already in range', () => {
-    expect(fitScale({ width: 500, height: 400 }, { min: 320, max: 800 })).toBe(1)
-  })
-
-  it('prefers max when the available space is narrower than min', () => {
-    expect(fitScale({ width: 1000, height: 1000 }, { min: 320, max: 200 })).toBe(0.2)
+    expect(fitTransform(content, { width: 300, height: 300 }, insets)[0]).toBeGreaterThan(0)
   })
 })

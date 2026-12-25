@@ -9,7 +9,16 @@ import {
   Underline,
 } from '@lucide/vue'
 
-import ToggleButton from '@/components/ToggleButton.vue'
+import ColorField from '@/components/ColorField.vue'
+import SliderField from '@/components/SliderField.vue'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { Toggle } from '@/components/ui/toggle'
 import { TEXT_ALIGNS } from '@/editor/types'
 import { FONT_FAMILIES, useEditorStore } from '@/stores/editor'
 
@@ -30,62 +39,64 @@ const aligns = {
 </script>
 
 <template>
-  <div class="space-y-4 text-sm">
-    <p class="text-neutral-600">Click the image to add text.</p>
-    <label class="flex items-center justify-between">
-      Color
-      <input
-        type="color"
-        :value="store.textStyle.color"
-        @input="store.updateTextStyle({ color: ($event.target as HTMLInputElement).value })"
-      />
-    </label>
-    <label class="flex items-center justify-between">
-      Font
-      <select
-        class="rounded-lg border border-neutral-300 px-2 py-1"
-        :value="store.textStyle.fontFamily"
-        @change="store.updateTextStyle({ fontFamily: ($event.target as HTMLSelectElement).value })"
+  <p v-if="store.tool === 'text' && !store.selectionKind" class="text-muted-foreground">
+    Click the image to add text.
+  </p>
+  <Select
+    :model-value="store.textStyle.fontFamily"
+    @update:model-value="store.updateTextStyle({ fontFamily: String($event) })"
+  >
+    <SelectTrigger class="w-full" aria-label="Font"><SelectValue /></SelectTrigger>
+    <SelectContent>
+      <SelectItem
+        v-for="font in FONT_FAMILIES"
+        :key="font"
+        :value="font"
+        :style="{ fontFamily: font }"
       >
-        <option v-for="font in FONT_FAMILIES" :key="font">{{ font }}</option>
-      </select>
-    </label>
-    <label class="block">
-      <span class="flex justify-between">
-        Size <output>{{ store.textStyle.fontSize }}px</output>
-      </span>
-      <input
-        type="range"
-        class="w-full"
-        min="10"
-        max="120"
-        :value="store.textStyle.fontSize"
-        @input="
-          store.updateTextStyle({ fontSize: ($event.target as HTMLInputElement).valueAsNumber })
-        "
-      />
-    </label>
+        {{ font }}
+      </SelectItem>
+    </SelectContent>
+  </Select>
+  <SliderField
+    label="Size"
+    :min="12"
+    :max="200"
+    :model-value="store.textStyle.fontSize"
+    @update:model-value="store.updateTextStyle({ fontSize: $event })"
+  />
+  <ColorField
+    :model-value="store.textStyle.color"
+    @update:model-value="store.updateTextStyle({ color: $event })"
+  />
+  <div class="flex justify-between">
     <div class="flex" role="group" aria-label="Text style">
-      <ToggleButton
+      <Toggle
         v-for="{ key, label, icon } in styles"
         :key="key"
-        :label="label"
-        :pressed="store.textStyle[key]"
-        @click="store.updateTextStyle({ [key]: !store.textStyle[key] })"
+        size="sm"
+        class="px-1.5"
+        :aria-label="label"
+        :title="label"
+        :model-value="store.textStyle[key]"
+        @update:model-value="store.updateTextStyle({ [key]: $event })"
       >
-        <component :is="icon" :size="18" aria-hidden="true" />
-      </ToggleButton>
+        <component :is="icon" aria-hidden="true" />
+      </Toggle>
     </div>
     <div class="flex" role="group" aria-label="Text alignment">
-      <ToggleButton
+      <Toggle
         v-for="align in TEXT_ALIGNS"
         :key="align"
-        :label="aligns[align].label"
-        :pressed="store.textStyle.align === align"
-        @click="store.updateTextStyle({ align })"
+        size="sm"
+        class="px-1.5"
+        :aria-label="aligns[align].label"
+        :title="aligns[align].label"
+        :model-value="store.textStyle.align === align"
+        @update:model-value="store.updateTextStyle({ align })"
       >
-        <component :is="aligns[align].icon" :size="18" aria-hidden="true" />
-      </ToggleButton>
+        <component :is="aligns[align].icon" aria-hidden="true" />
+      </Toggle>
     </div>
   </div>
 </template>

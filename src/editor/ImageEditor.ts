@@ -1,122 +1,210 @@
 import {
   Canvas,
   FabricImage,
+  Path,
   PencilBrush,
   Point,
+  Rect,
   Textbox,
+  util,
+  type FabricObject,
   type TextboxProps,
   type TPointerEventInfo,
 } from 'fabric'
 
-import { createFilters, type FilterName } from './filters'
-import { fitScale } from './geometry'
-import type { BrushStyle, ExportFormat, TextAlign, TextStyle, Tool } from './types'
+import { createFilters } from './filters'
+import { clamp, fitTransform, scaleToEdge, type Size } from './geometry'
+import { History } from './history'
+import { parseState, type EditorState } from './state'
+import type {
+  BrushStyle,
+  ExportFormat,
+  FilterName,
+  Insets,
+  Selection,
+  TextAlign,
+  TextStyle,
+  Tool,
+} from './types'
 
-const MIN_DISPLAY_EDGE = 320
-const TEXTBOX_WIDTH = 160
+/** 画像の解像度によらず、文字や線が同じ大きさに見えるようにそろえる長辺 */
+const SCENE_EDGE = 1000
+const TEXTBOX_WIDTH = 240
+const MIN_ZOOM = 0.05
+const MAX_ZOOM = 16
+const STYLE_COMMIT_DELAY = 300
+const ACCENT_COLOR = '#2563eb'
 
-export interface Selection {
-  /** テキストを 1 つだけ選択しているときの書式 */
-  textStyle: TextStyle | null
+export interface HistoryState {
+  canUndo: boolean
+  canRedo: boolean
+  filter: FilterName
+  /** 自動保存用。restore() に渡すと復元できる */
+  serialized: string
 }
 
 export interface ImageEditorOptions {
   source: HTMLCanvasElement
-  maxDisplayEdge: number
+  viewport: Size
+  insets: Insets
   textStyle: TextStyle
-  onSelectionChange?: (selection: Selection | null) => void
+  brush: BrushStyle
+  onSelectionChange: (selection: Selection | null) => void
+  onToolChange: (tool: Tool) => void
+  onHistoryChange: (state: HistoryState) => void
+  onZoomChange: (zoom: number) => void
 }
 
 /** Fabric.js の操作をまとめる。Vue には依存しない */
 export class ImageEditor {
   readonly #canvas: Canvas
   readonly #image: FabricImage
-  readonly #displayScale: number
-  readonly #onSelectionChange: ImageEditorOptions['onSelectionChange']
-  #tool: Tool = 'filter'
+  readonly #source: HTMLCanvasElement
+  readonly #scene: Size
+  /** 元画像 1px に対するシーン座標の大きさ */
+  readonly #sceneScale: number
+  readonly #options: ImageEditorOptions
+  readonly #history: History<string>
+  #insets: Insets
+  #isFitted = true
+  #tool: Tool = 'select'
+  #filter: FilterName = 'none'
   #textStyle: TextStyle
-  #wasEditing = false
+  #panFrom: Point | null = null
+  #commitTimer: ReturnType<typeof setTimeout> | undefined
+  #restoreId = 0
 
   constructor(element: HTMLCanvasElement, options: ImageEditorOptions) {
-    const { source, maxDisplayEdge } = options
+    const { source, viewport } = options
+    this.#options = options
+    this.#source = source
+    this.#insets = options.insets
     this.#textStyle = options.textStyle
-    this.#onSelectionChange = options.onSelectionChange
-    this.#displayScale = fitScale(source, { min: MIN_DISPLAY_EDGE, max: maxDisplayEdge })
+    this.#sceneScale = scaleToEdge(source, SCENE_EDGE)
+    this.#scene = {
+      width: source.width * this.#sceneScale,
+      height: source.height * this.#sceneScale,
+    }
 
-    const width = Math.round(source.width * this.#displayScale)
-    const height = Math.round(source.height * this.#displayScale)
-    this.#canvas = new Canvas(element, { width, height, preserveObjectStacking: true })
-
+    const center = { left: this.#scene.width / 2, top: this.#scene.height / 2 }
+    this.#canvas = new Canvas(element, {
+      ...viewport,
+      preserveObjectStacking: true,
+      controlsAboveOverlay: true,
+      selectionColor: `${ACCENT_COLOR}1a`,
+      selectionBorderColor: ACCENT_COLOR,
+      // 画像からはみ出した部分は書き出されないため、画面にも表示しない
+      clipPath: new Rect({ ...this.#scene, ...center, strokeWidth: 0, excludeFromExport: true }),
+    })
     this.#image = new FabricImage(source, {
-      left: width / 2,
-      top: height / 2,
-      scaleX: width / source.width,
-      scaleY: height / source.height,
+      ...center,
+      scaleX: this.#sceneScale,
+      scaleY: this.#sceneScale,
       selectable: false,
       evented: false,
     })
     this.#canvas.add(this.#image)
     this.#canvas.freeDrawingBrush = new PencilBrush(this.#canvas)
+    this.setBrush(options.brush)
+    this.#history = new History(this.#serialize())
 
-    this.#canvas.on('mouse:down:before', () => {
-      this.#wasEditing = this.#activeTextbox?.isEditing ?? false
-    })
-    this.#canvas.on('mouse:down', (event) => {
-      this.#handleMouseDown(event)
-    })
-    this.#canvas.on('text:editing:exited', ({ target }) => {
-      if (target.text.trim() === '') this.#canvas.remove(target)
-    })
-    for (const event of ['selection:created', 'selection:updated', 'selection:cleared'] as const) {
-      this.#canvas.on(event, () => {
-        this.#notifySelection()
-      })
-    }
+    this.#bindEvents()
+    this.fit()
   }
 
   setTool(tool: Tool): void {
-    this.#tool = tool
-    this.#canvas.isDrawingMode = tool === 'draw'
+    if (tool === this.#tool) return
     this.#canvas.discardActiveObject()
+    this.#applyTool(tool)
     this.#canvas.requestRenderAll()
   }
 
-  setBrush({ color, width }: BrushStyle): void {
+  /** 選択中の線と、この後に描く線に適用する */
+  setBrush(style: BrushStyle): void {
     const brush = this.#canvas.freeDrawingBrush
-    if (!brush) return
-    brush.color = color
-    brush.width = width
+    if (brush) {
+      brush.color = style.color
+      brush.width = style.width
+    }
+    const active = this.#canvas.getActiveObject()
+    if (active instanceof Path) {
+      this.#updateObject(active, { stroke: style.color, strokeWidth: style.width })
+    }
   }
 
   /** 選択中のテキストと、この後に追加するテキストに適用する */
   setTextStyle(style: TextStyle): void {
     this.#textStyle = style
-    const textbox = this.#activeTextbox
-    if (!textbox) return
-    textbox.set(toTextboxProps(style))
-    textbox.setCoords()
-    this.#canvas.requestRenderAll()
+    const active = this.#canvas.getActiveObject()
+    if (active instanceof Textbox) this.#updateObject(active, toTextboxProps(style))
   }
 
   setFilter(name: FilterName): void {
-    this.#image.filters = createFilters(name)
-    this.#image.applyFilters()
-    this.#canvas.requestRenderAll()
+    if (name === this.#filter) return
+    this.#applyFilter(name)
+    this.#commit()
   }
 
   removeSelection(): void {
     const objects = this.#canvas.getActiveObjects()
+    if (objects.length === 0) return
     this.#canvas.discardActiveObject()
     this.#canvas.remove(...objects)
+    this.#commit()
+  }
+
+  clearSelection(): void {
+    this.#canvas.discardActiveObject()
     this.#canvas.requestRenderAll()
   }
 
+  async undo(): Promise<void> {
+    this.#flush()
+    if (this.#history.undo()) await this.#loadPresent()
+  }
+
+  async redo(): Promise<void> {
+    this.#flush()
+    if (this.#history.redo()) await this.#loadPresent()
+  }
+
+  /** 自動保存した状態を読み込む。元に戻す操作の対象にもなる */
+  async restore(serialized: string): Promise<void> {
+    if (this.#history.push(serialized)) await this.#loadPresent()
+  }
+
+  resize(viewport: Size, insets: Insets): void {
+    this.#insets = insets
+    this.#canvas.setDimensions(viewport)
+    if (this.#isFitted) this.fit()
+  }
+
+  fit(): void {
+    this.#canvas.setViewportTransform(fitTransform(this.#scene, this.#canvas, this.#insets))
+    this.#isFitted = true
+    this.#notifyZoom()
+  }
+
+  zoomBy(factor: number, point = this.#canvas.getCenterPoint()): void {
+    const zoom = this.#canvas.getZoom() * this.#sceneScale
+    const next = clamp(zoom * factor, MIN_ZOOM, MAX_ZOOM)
+    this.#canvas.zoomToPoint(point, next / this.#sceneScale)
+    this.#isFitted = false
+    this.#notifyZoom()
+  }
+
   async export(format: ExportFormat): Promise<Blob> {
-    this.#canvas.discardActiveObject()
+    this.#flush()
 
     switch (format) {
-      case 'svg':
-        return new Blob([this.#canvas.toSVG()], { type: 'image/svg+xml' })
+      case 'svg': {
+        const svg = this.#canvas.toSVG({
+          width: String(this.#source.width),
+          height: String(this.#source.height),
+          viewBox: { x: 0, y: 0, ...this.#scene },
+        })
+        return new Blob([svg], { type: 'image/svg+xml' })
+      }
       case 'json':
         return new Blob([JSON.stringify(this.#canvas.toJSON())], { type: 'application/json' })
       default:
@@ -125,53 +213,211 @@ export class ImageEditor {
   }
 
   async dispose(): Promise<void> {
+    clearTimeout(this.#commitTimer)
+    this.#restoreId++
     await this.#canvas.dispose()
   }
 
-  async #exportRaster(format: 'jpeg' | 'png'): Promise<Blob> {
-    const background = this.#canvas.backgroundColor
-    // JPEG は透過を扱えず、透明な部分が黒になる
-    if (format === 'jpeg') this.#canvas.backgroundColor = '#ffffff'
-    try {
-      const blob = await this.#canvas.toBlob({
-        format,
-        quality: 0.92,
-        // 表示サイズではなく、元画像の解像度で書き出す
-        multiplier: 1 / this.#displayScale,
+  #bindEvents(): void {
+    const canvas = this.#canvas
+    canvas.on('mouse:down', (event) => {
+      this.#handleMouseDown(event)
+    })
+    canvas.on('mouse:move', ({ viewportPoint }) => {
+      if (!this.#panFrom) return
+      this.#panBy(viewportPoint.subtract(this.#panFrom))
+      this.#panFrom = viewportPoint
+    })
+    canvas.on('mouse:up', () => {
+      this.#panFrom = null
+      if (this.#tool === 'pan') canvas.setCursor('grab')
+    })
+    canvas.on('mouse:wheel', ({ e, viewportPoint }) => {
+      e.preventDefault()
+      // トラックパッドのピンチは、ctrlKey 付きの wheel として届く
+      if (e.ctrlKey || e.metaKey) this.zoomBy(Math.exp(-e.deltaY * 0.01), viewportPoint)
+      else this.#panBy(new Point(-e.deltaX, -e.deltaY))
+    })
+    canvas.on('path:created', ({ path }) => {
+      applyControlStyle(path)
+      this.#commit()
+    })
+    canvas.on('object:modified', () => {
+      this.#commit()
+    })
+    canvas.on('text:editing:exited', ({ target }) => {
+      if (isBlankText(target)) canvas.remove(target)
+      if (this.#tool === 'text') {
+        this.#applyTool('select')
+        this.#options.onToolChange('select')
+      }
+      this.#commit()
+    })
+    for (const event of ['selection:created', 'selection:updated', 'selection:cleared'] as const) {
+      canvas.on(event, () => {
+        const active = canvas.getActiveObject()
+        if (active) applyControlStyle(active)
+        this.#options.onSelectionChange(this.#describeSelection())
       })
-      if (!blob) throw new Error('Failed to export the canvas')
-      return blob
-    } finally {
-      this.#canvas.backgroundColor = background
-      this.#canvas.requestRenderAll()
     }
   }
 
-  get #activeTextbox(): Textbox | null {
-    const active = this.#canvas.getActiveObject()
-    return active instanceof Textbox ? active : null
+  #applyTool(tool: Tool): void {
+    this.#tool = tool
+    const canvas = this.#canvas
+    canvas.isDrawingMode = tool === 'draw'
+    canvas.selection = tool === 'select'
+    canvas.skipTargetFind = tool !== 'select' && tool !== 'text'
+    canvas.defaultCursor = { pan: 'grab', text: 'text' }[tool as string] ?? 'default'
+    canvas.setCursor(canvas.defaultCursor)
   }
 
-  #handleMouseDown({ target, scenePoint }: TPointerEventInfo): void {
-    // 編集中に外側を押したときは、編集を終えるだけにする
-    if (this.#tool !== 'text' || target || this.#wasEditing) return
-    this.#addText(scenePoint)
+  #applyFilter(name: FilterName): void {
+    this.#filter = name
+    this.#image.filters = createFilters(name, this.#source)
+    this.#image.applyFilters()
+    this.#canvas.requestRenderAll()
+  }
+
+  #updateObject(object: FabricObject, props: Partial<FabricObject & TextboxProps>): void {
+    object.set(props)
+    object.setCoords()
+    this.#canvas.requestRenderAll()
+    // スライダーの操作中の変化を、1 回分の履歴にまとめる
+    clearTimeout(this.#commitTimer)
+    this.#commitTimer = setTimeout(() => {
+      this.#commit()
+    }, STYLE_COMMIT_DELAY)
+  }
+
+  #handleMouseDown({ target, scenePoint, viewportPoint }: TPointerEventInfo): void {
+    if (this.#tool === 'pan') {
+      this.#panFrom = viewportPoint
+      this.#canvas.setCursor('grabbing')
+    } else if (this.#tool === 'text' && !target) {
+      this.#addText(scenePoint)
+    }
   }
 
   #addText(point: Point): void {
     const textbox = new Textbox('', { width: TEXTBOX_WIDTH, ...toTextboxProps(this.#textStyle) })
     textbox.setPositionByOrigin(point, 'center', 'center')
-    textbox.setControlsVisibility({ mt: false, mb: false })
     this.#canvas.add(textbox)
     this.#canvas.setActiveObject(textbox)
     textbox.enterEditing()
   }
 
-  #notifySelection(): void {
-    const hasSelection = this.#canvas.getActiveObjects().length > 0
-    const textbox = this.#activeTextbox
-    this.#onSelectionChange?.(hasSelection ? { textStyle: textbox && fromTextbox(textbox) } : null)
+  #panBy(delta: Point): void {
+    this.#canvas.relativePan(delta)
+    this.#isFitted = false
   }
+
+  /** 編集中のテキストと、未記録の変更を確定する */
+  #flush(): void {
+    this.#canvas.discardActiveObject()
+    this.#commit()
+  }
+
+  #commit(): void {
+    clearTimeout(this.#commitTimer)
+    if (this.#history.push(this.#serialize())) this.#notifyHistory()
+  }
+
+  #serialize(): string {
+    // 元画像は変わらないため、履歴ごとに複製しない
+    this.#image.excludeFromExport = true
+    const { objects } = this.#canvas.toObject() as { objects: Record<string, unknown>[] }
+    this.#image.excludeFromExport = false
+    const state: EditorState = {
+      filter: this.#filter,
+      objects: objects.filter(({ text }) => typeof text !== 'string' || text.trim() !== ''),
+    }
+    return JSON.stringify(state)
+  }
+
+  async #loadPresent(): Promise<void> {
+    const id = ++this.#restoreId
+    const state = parseState(this.#history.present)
+    const objects = await util.enlivenObjects<FabricObject>(state.objects)
+    // 読み込み中に次の操作があれば、そちらを優先する
+    if (id !== this.#restoreId) return
+
+    this.#canvas.discardActiveObject()
+    this.#canvas.remove(...this.#canvas.getObjects().filter((object) => object !== this.#image))
+    this.#canvas.add(...objects)
+    this.#applyFilter(state.filter)
+    this.#notifyHistory()
+  }
+
+  async #exportRaster(format: 'jpeg' | 'png'): Promise<Blob> {
+    const canvas = this.#canvas
+    const { backgroundColor, clipPath, viewportTransform } = canvas
+    // 端数の切り捨てで 1px 小さくなるのを防ぐ
+    const width = (this.#source.width + 0.01) * this.#sceneScale
+    const height = (this.#source.height + 0.01) * this.#sceneScale
+    let element: HTMLCanvasElement
+    try {
+      // JPEG は透過を扱えず、透明な部分が黒になる
+      if (format === 'jpeg') canvas.backgroundColor = '#ffffff'
+      canvas.clipPath = undefined
+      canvas.viewportTransform = [1, 0, 0, 1, 0, 0]
+      element = canvas.toCanvasElement(1 / this.#sceneScale, { left: 0, top: 0, width, height })
+    } finally {
+      canvas.backgroundColor = backgroundColor
+      canvas.clipPath = clipPath
+      canvas.setViewportTransform(viewportTransform)
+    }
+
+    return new Promise((resolve, reject) => {
+      element.toBlob(
+        (blob) => {
+          if (blob) resolve(blob)
+          else reject(new Error('Failed to export the canvas'))
+        },
+        `image/${format}`,
+        0.92,
+      )
+    })
+  }
+
+  #describeSelection(): Selection | null {
+    const active = this.#canvas.getActiveObject()
+    if (!active) return null
+    if (active instanceof Textbox) return { kind: 'text', style: fromTextbox(active) }
+    if (active instanceof Path) {
+      return { kind: 'path', style: { color: active.stroke as string, width: active.strokeWidth } }
+    }
+    return { kind: 'multiple' }
+  }
+
+  #notifyHistory(): void {
+    this.#options.onHistoryChange({
+      canUndo: this.#history.canUndo,
+      canRedo: this.#history.canRedo,
+      filter: this.#filter,
+      serialized: this.#history.present,
+    })
+  }
+
+  #notifyZoom(): void {
+    this.#options.onZoomChange(this.#canvas.getZoom() * this.#sceneScale)
+  }
+}
+
+function isBlankText(object: FabricObject): boolean {
+  return object instanceof Textbox && object.text.trim() === ''
+}
+
+function applyControlStyle(object: FabricObject): void {
+  object.set({
+    borderColor: ACCENT_COLOR,
+    cornerColor: '#ffffff',
+    cornerStrokeColor: ACCENT_COLOR,
+    cornerStyle: 'circle',
+    cornerSize: 10,
+    transparentCorners: false,
+  })
+  if (object instanceof Textbox) object.setControlsVisibility({ mt: false, mb: false })
 }
 
 function toTextboxProps(style: TextStyle) {

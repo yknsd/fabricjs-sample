@@ -1,4 +1,4 @@
-export const TOOLS = ['filter', 'text', 'draw', 'export'] as const
+export const TOOLS = ['select', 'pan', 'text', 'draw', 'filter'] as const
 export type Tool = (typeof TOOLS)[number]
 
 export const TEXT_ALIGNS = ['left', 'center', 'right'] as const
@@ -20,5 +20,18 @@ export interface BrushStyle {
   width: number
 }
 
+export type Selection =
+  { kind: 'text'; style: TextStyle } | { kind: 'path'; style: BrushStyle } | { kind: 'multiple' }
+
+export interface Insets {
+  top: number
+  right: number
+  bottom: number
+  left: number
+}
+
 export const EXPORT_FORMATS = ['jpeg', 'png', 'svg', 'json'] as const
 export type ExportFormat = (typeof EXPORT_FORMATS)[number]
+
+export const FILTER_NAMES = ['none', 'sepia', 'grayscale', 'invert', 'noise', 'pixelate'] as const
+export type FilterName = (typeof FILTER_NAMES)[number]
