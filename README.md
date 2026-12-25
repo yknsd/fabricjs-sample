@@ -16,6 +16,7 @@ Images are processed in the browser and are never uploaded.
 - An eraser that affects drawings and text but keeps the image
 - Text and image filters
 - Undo and redo, including filter and style changes
+- Pen pressure for the G pen, brush, pencils and crayon, with palm rejection
 - Zoom and pan with a mouse, trackpad, keyboard or two fingers
 - Open images by file picker, drag and drop, or paste
 - Autosave to IndexedDB, restored on the next visit

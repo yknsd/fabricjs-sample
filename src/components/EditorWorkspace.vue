@@ -7,7 +7,7 @@ import TopBar from '@/components/TopBar.vue'
 import ZoomControls from '@/components/ZoomControls.vue'
 import { useImageEditor } from '@/composables/useImageEditor'
 import { usePanelRect } from '@/composables/usePanelRect'
-import { usePinch } from '@/composables/usePinch'
+import { usePointers } from '@/composables/usePointers'
 import { useShortcuts } from '@/composables/useShortcuts'
 import type { Size } from '@/editor/geometry'
 import { baseName } from '@/editor/image-file'
@@ -40,7 +40,7 @@ const editor = useImageEditor({
   },
 })
 
-usePinch(stage, editor)
+usePointers(stage, editor)
 
 /** ツールバーと、端に寄せた設定パネルに重ならない領域に画像を収める */
 function getInsets({ width, height }: Size): Insets {

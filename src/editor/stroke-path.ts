@@ -50,11 +50,20 @@ export interface Dab {
   radius: number
 }
 
-/** 点の間隔（＝動かした速さ）から太さを決め、曲線になるように間を補う */
-export function toDabs(pairs: Pair[], width: number): Dab[] {
+/** 弱く触れたときも線が出るように、筆圧の弱い側を持ち上げる */
+export const easePressure = (pressure: number) => pressure ** 0.7
+
+/** 筆圧か、点の間隔（＝動かした速さ）から太さを決め、曲線になるように間を補う */
+export function toDabs(pairs: Pair[], width: number, pressures?: readonly number[]): Dab[] {
   const nodes: Dab[] = []
-  for (const [x, y] of pairs) {
+  for (const [index, [x, y]] of pairs.entries()) {
     const previous = nodes.at(-1)
+    if (pressures) {
+      const target = width * (0.08 + 0.92 * easePressure(pressures[index] ?? 0))
+      const radius = previous ? (previous.radius + target) / 2 : target
+      nodes.push({ x, y, radius })
+      continue
+    }
     const speed = previous ? Math.hypot(x - previous.x, y - previous.y) : 0
     const target = width * clamp(1 - speed / 45, 0.25, 1)
     const radius = previous ? previous.radius + (target - previous.radius) * 0.2 : width * 0.7
@@ -84,19 +93,26 @@ function middle(a: Dab, b: Dab): Dab {
   return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, radius: (a.radius + b.radius) / 2 }
 }
 
-/** 線の上を一定の間隔で進み、各位置と始点からの距離を返す */
-export function* walk(points: readonly number[], step: number) {
+/** 線の上を一定の間隔で進み、各位置と始点からの距離、筆圧を返す。筆圧がなければ undefined */
+export function* walk(points: readonly number[], step: number, pressures?: readonly number[]) {
   const [first, ...rest] = toPairs(points) as [Pair, ...Pair[]]
   let [x, y] = first
-  yield { x, y, distance: 0 }
+  yield { x, y, distance: 0, pressure: pressures?.[0] }
 
   let travelled = 0
   let next = step
-  for (const [nextX, nextY] of rest) {
+  for (const [index, [nextX, nextY]] of rest.entries()) {
+    const from = pressures?.[index] ?? 0
+    const to = pressures?.[index + 1] ?? from
     const length = Math.hypot(nextX - x, nextY - y)
     while (length > 0 && next <= travelled + length) {
       const ratio = (next - travelled) / length
-      yield { x: x + (nextX - x) * ratio, y: y + (nextY - y) * ratio, distance: next }
+      yield {
+        x: x + (nextX - x) * ratio,
+        y: y + (nextY - y) * ratio,
+        distance: next,
+        pressure: pressures && from + (to - from) * ratio,
+      }
       next += step
     }
     travelled += length

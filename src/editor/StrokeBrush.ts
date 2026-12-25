@@ -36,15 +36,16 @@ export class StrokeBrush extends BaseBrush {
     this.#shape = {
       ...this.#options.style,
       points: [],
+      pressures: isPen(e) ? [] : undefined,
       seed: Math.floor(Math.random() * 2 ** 31),
     }
     this.#patterned = { length: 0, view: '' }
-    this.#addPoint(pointer)
+    this.#addPoint(pointer, e)
     this._render()
   }
 
-  override onMouseMove(pointer: Point): void {
-    if (this.#addPoint(pointer)) this._render()
+  override onMouseMove(pointer: Point, { e }: { e: TPointerEvent }): void {
+    if (this.#addPoint(pointer, e)) this._render()
   }
 
   override onMouseUp(): boolean {
@@ -92,8 +93,12 @@ export class StrokeBrush extends BaseBrush {
       this.#patterned = { length: 0, view: view.toString() }
     }
     // 前回の最後の点から描き、線をつなげる
-    const points = shape.points.slice(Math.max(this.#patterned.length - 2, 0))
-    const layer = texture.pattern({ ...shape, points })
+    const start = Math.max(this.#patterned.length - 2, 0)
+    const layer = texture.pattern({
+      ...shape,
+      points: shape.points.slice(start),
+      pressures: shape.pressures?.slice(start / 2),
+    })
     this.#patterned.length = shape.points.length
     // 継ぎ目が濃くならないように、不透明で描いてから、まとめて透かす
     drawLayers(pattern, [{ ...layer, opacity: 1 }])
@@ -103,15 +108,19 @@ export class StrokeBrush extends BaseBrush {
     context.drawImage(pattern.canvas, 0, 0)
   }
 
-  #addPoint({ x, y }: Point): boolean {
+  #addPoint({ x, y }: Point, event: TPointerEvent): boolean {
     if (!this.#shape) return false
-    const { points } = this.#shape
+    const { points, pressures } = this.#shape
     const lastX = points.at(-2)
     const lastY = points.at(-1)
     if (lastX !== undefined && lastY !== undefined) {
       if (Math.hypot(x - lastX, y - lastY) < MIN_DISTANCE) return false
     }
     this.#shape.points = [...points, Math.round(x * 10) / 10, Math.round(y * 10) / 10]
+    if (pressures) {
+      const pressure = isPen(event) ? event.pressure : (pressures.at(-1) ?? 0)
+      this.#shape.pressures = [...pressures, Math.round(pressure * 100) / 100]
+    }
     return true
   }
 }
@@ -123,6 +132,9 @@ function createContext(): CanvasRenderingContext2D {
 }
 
 function isPrimary(event: TPointerEvent): boolean {
-  if ('touches' in event) return event.touches.length <= 1
-  return event.button === 0
+  return 'button' in event && event.button === 0
+}
+
+function isPen(event: TPointerEvent): event is PointerEvent {
+  return 'pointerType' in event && event.pointerType === 'pen'
 }

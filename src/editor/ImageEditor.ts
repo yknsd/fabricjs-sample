@@ -96,6 +96,8 @@ export class ImageEditor {
     this.#canvas = new Canvas(element, {
       ...viewport,
       preserveObjectStacking: true,
+      // 筆圧と、ペン・指の区別を受け取る
+      enablePointerEvents: true,
       controlsAboveOverlay: true,
       selectionColor: `${ACCENT_COLOR}1a`,
       selectionBorderColor: ACCENT_COLOR,
@@ -210,11 +212,19 @@ export class ImageEditor {
     this.#notifyZoom()
   }
 
-  /** 2 本目の指が触れたとき、1 本目で始まった操作を取り消す */
+  get isDrawing(): boolean {
+    return this.#canvas.isDrawingMode
+  }
+
+  /** 進行中の操作を取り消す。2 本目の指やペンが触れたときに使う */
   cancelInteraction(): void {
     this.#strokeBrush.cancel()
     this.#isErasingCanceled = true
     this.#panFrom = null
+    // Fabric には、指を離したと伝えて終わらせる
+    this.#canvas.upperCanvasEl.dispatchEvent(
+      new PointerEvent('pointerup', { bubbles: true, isPrimary: true }),
+    )
     const active = this.#canvas.getActiveObject()
     if (active && isBlankText(active)) this.clearSelection()
   }

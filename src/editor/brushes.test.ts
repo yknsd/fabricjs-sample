@@ -36,7 +36,8 @@ describe.each(BRUSH_TYPES)('renderStroke: %s', (type) => {
 
   it('stays inside its reach', () => {
     const reach = strokeReach(shape)
-    for (const { d, strokeWidth = 0 } of renderStroke(shape)) {
+    const pressed = renderStroke({ ...shape, pressures: [1, 1, 1, 1] })
+    for (const { d, strokeWidth = 0 } of [...renderStroke(shape), ...pressed]) {
       for (const [x = 0, y = 0] of anchors(d)) {
         expect(x - strokeWidth / 2).toBeGreaterThanOrEqual(-reach - 0.1)
         expect(x + strokeWidth / 2).toBeLessThanOrEqual(200 + reach + 0.1)
@@ -85,6 +86,30 @@ describe('renderStroke', () => {
       const shared = [...second].filter((dot) => first.has(dot))
 
       expect(shared.length).toBeGreaterThan(second.size * 0.4)
+    },
+  )
+
+  it.each(['g-pen', 'brush'] as const)('makes %s thicker where the pen is pressed', (type) => {
+    const [layer] = renderStroke({
+      ...line,
+      type,
+      points: [0, 0, 30, 0, 60, 0, 90, 0],
+      pressures: [0.1, 0.1, 0.9, 0.9],
+    })
+    const radii = [...layer.d.matchAll(/a([\d.]+) /g)].map(([, radius]) => Number(radius))
+
+    expect(radii.at(-1)).toBeGreaterThan((radii[0] ?? 0) * 2)
+  })
+
+  it.each(['pencil', 'soft-pencil', 'crayon'] as const)(
+    'makes %s darker with more pressure',
+    (type) => {
+      const grains = (pressure: number) => {
+        const pressures = [pressure, pressure, pressure, pressure]
+        return renderStroke({ ...line, type, pressures }).at(-1)?.d.length ?? 0
+      }
+      expect(grains(0.9)).toBeGreaterThan(grains(0.2) * 1.5)
+      expect(grains(0.2)).toBeGreaterThan(0)
     },
   )
 })

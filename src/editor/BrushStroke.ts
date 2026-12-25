@@ -3,7 +3,14 @@ import { classRegistry, FabricObject } from 'fabric'
 import { renderStroke, strokeReach, type Layer, type StrokeShape } from './brushes'
 import type { BrushStyle, BrushType } from './types'
 
-const SHAPE_PROPS = ['brushType', 'brushColor', 'brushWidth', 'points', 'seed'] as const
+const SHAPE_PROPS = [
+  'brushType',
+  'brushColor',
+  'brushWidth',
+  'points',
+  'pressures',
+  'seed',
+] as const
 
 /**
  * ブラシで描いた線。形そのものではなく、通過点と設定だけを保存するため、
@@ -18,16 +25,18 @@ export class BrushStroke extends FabricObject {
   declare brushColor: string
   declare brushWidth: number
   declare points: number[]
+  declare pressures: number[] | undefined
   declare seed: number
   #layers: Layer[] | null = null
 
-  static fromShape({ type, color, width, points, seed }: StrokeShape): BrushStroke {
+  static fromShape({ type, color, width, points, pressures, seed }: StrokeShape): BrushStroke {
     const { centerX, centerY } = getBounds(points)
     return new BrushStroke({
       brushType: type,
       brushColor: color,
       brushWidth: width,
       points: [...points],
+      pressures: pressures && [...pressures],
       seed,
       left: centerX,
       top: centerY,
@@ -76,7 +85,12 @@ export class BrushStroke extends FabricObject {
   }
 
   #getLayers(): Layer[] {
-    this.#layers ??= renderStroke({ ...this.brushStyle, points: this.points, seed: this.seed })
+    this.#layers ??= renderStroke({
+      ...this.brushStyle,
+      points: this.points,
+      pressures: this.pressures,
+      seed: this.seed,
+    })
     return this.#layers
   }
 

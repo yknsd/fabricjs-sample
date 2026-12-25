@@ -2,6 +2,7 @@ import { stamps } from './stamps'
 import {
   at,
   circlePath,
+  easePressure,
   createRandom,
   smoothPath,
   toCenterline,
@@ -24,6 +25,8 @@ export interface Layer {
 export interface StrokeShape extends BrushStyle {
   /** x と y を交互に並べた、通過点の座標。1 点以上 */
   points: readonly number[]
+  /** 通過点ごとの筆圧（0〜1）。ペンで描いたときだけ持つ */
+  pressures?: readonly number[]
   /** 乱数の種。同じ値なら、描き直しても同じ形になる */
   seed: number
 }
@@ -67,14 +70,18 @@ interface Graphite {
 function graphite(reach: number, lead: Graphite): Definition {
   return textured(reach, {
     // 点の間が空いても線がつながって見えるように、薄く敷く
-    base: ({ points, color, width }) => [
-      {
-        d: smoothPath(points),
-        color,
-        strokeWidth: width * lead.radius * 1.6,
-        opacity: lead.opacity * 0.25,
-      },
-    ],
+    // 筆圧があるときは、弱い所まで一様に塗られてしまうため敷かない
+    base: ({ points, pressures, color, width }) =>
+      pressures
+        ? []
+        : [
+            {
+              d: smoothPath(points),
+              color,
+              strokeWidth: width * lead.radius * 1.6,
+              opacity: lead.opacity * 0.25,
+            },
+          ],
     pattern: (shape) => renderGraphite(shape, lead),
   })
 }
@@ -90,8 +97,8 @@ const definitions: Record<BrushType, Definition> = {
   },
   brush: {
     reach: 1,
-    render: ({ points, color, width }) => [
-      { d: taperedPath(toDabs(toPairs(points), width)), color },
+    render: ({ points, pressures, color, width }) => [
+      { d: taperedPath(toDabs(toPairs(points), width, pressures)), color },
     ],
   },
   marker: {
@@ -108,7 +115,7 @@ const definitions: Record<BrushType, Definition> = {
     ],
   },
   pencil: graphite(0.6, { radius: 0.4, core: 0.85, edge: 0.35, opacity: 0.8, grain: 0.11 }),
-  'soft-pencil': graphite(1.3, { radius: 1.1, core: 0.6, edge: 0.12, opacity: 0.5, grain: 0.11 }),
+  'soft-pencil': graphite(1.4, { radius: 1.1, core: 0.6, edge: 0.12, opacity: 0.5, grain: 0.11 }),
   screentone: textured(2, { base: () => [], pattern: renderScreentone }),
   calligraphy: { reach: 1, render: renderCalligraphy },
   crayon: graphite(1, { radius: 0.75, core: 0.85, edge: 0.6, opacity: 0.85, grain: 0.17 }),
@@ -225,8 +232,12 @@ function renderRainbow({ points, width }: StrokeShape): Layer[] {
 }
 
 /** 漫画のペン。強弱に加えて、線の始まりと終わりを細くする（入り抜き） */
-function renderGPen({ points, color, width }: StrokeShape): Layer[] {
-  const dabs = toDabs(toPairs(points), width)
+function renderGPen({ points, pressures, color, width }: StrokeShape): Layer[] {
+  const dabs = toDabs(toPairs(points), width, pressures)
+  if (pressures) {
+    // 入り抜きは、筆圧の変化に任せる
+    return [{ d: taperedPath(dabs.map((dab) => ({ ...dab, radius: dab.radius * 0.7 }))), color }]
+  }
   let total = 0
   const distances = dabs.map(({ x, y }, index) => {
     if (index > 0) total += Math.hypot(x - dabs[index - 1].x, y - dabs[index - 1].y)
@@ -252,20 +263,26 @@ function hashCell(column: number, row: number): number {
 const cellKey = (column: number, row: number) => row * 0x100000 + column
 
 /** 紙の凹凸に付く、鉛筆やクレヨンの粉。重ねて塗っても、同じ所が白く残る */
-function renderGraphite({ points, color, width }: StrokeShape, lead: Graphite): Layer {
-  const radius = width * lead.radius
+function renderGraphite(shape: StrokeShape, lead: Graphite): Layer {
+  const { points, pressures, color, width } = shape
   const grain = Math.max(width * lead.grain, 0.9)
   const drawn = new Set<number>()
   let d = ''
-  for (const { x, y } of walk(points, Math.max(radius * 0.5, 1))) {
+  const step = Math.max(width * lead.radius * 0.4, 1)
+  for (const { x, y, pressure } of walk(points, step, pressures)) {
+    const force = pressure === undefined ? null : easePressure(pressure)
+    const radius = width * lead.radius * (force === null ? 1 : 0.6 + 0.5 * force)
+    const density = force === null ? 1 : 0.1 + 1.2 * force
+    const core = lead.core * density
+    const edge = lead.edge * density
     const lastRow = Math.floor((y + radius) / grain)
     const lastColumn = Math.floor((x + radius) / grain)
     for (let row = Math.ceil((y - radius) / grain); row <= lastRow; row++) {
       for (let column = Math.ceil((x - radius) / grain); column <= lastColumn; column++) {
         const roughness = hashCell(column, row)
-        if (roughness > lead.core) continue
+        if (roughness > core) continue
         const distance = Math.hypot(column * grain - x, row * grain - y) / radius
-        if (distance > 1 || roughness > lead.core + (lead.edge - lead.core) * distance) continue
+        if (distance > 1 || roughness > core + (edge - core) * distance) continue
         const key = cellKey(column, row)
         if (drawn.has(key)) continue
         drawn.add(key)

@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises'
+
 import { expect, test, type CDPSession, type Page } from '@playwright/test'
 
 test.use({ hasTouch: true, viewport: { width: 1180, height: 820 } })
@@ -91,4 +93,78 @@ test('moves the panel with a finger', async ({ page }) => {
 
   await expect.poll(async () => (await panel.boundingBox())?.x).toBe((before?.x ?? 0) - 300)
   await expect(button(page, 'Undo')).toBeDisabled()
+})
+
+/** 筆圧を指定して、ペンを動かす */
+function sendPen(
+  type: 'mousePressed' | 'mouseMoved' | 'mouseReleased',
+  [x, y]: Position,
+  force = 0,
+) {
+  return touch.send('Input.dispatchMouseEvent', {
+    type,
+    x,
+    y,
+    force,
+    pointerType: 'pen',
+    button: 'left',
+    buttons: type === 'mouseReleased' ? 0 : 1,
+    clickCount: 1,
+  })
+}
+
+async function exportedStrokes(page: Page) {
+  await button(page, 'Export').click()
+  const downloading = page.waitForEvent('download')
+  await page.getByRole('menuitem', { name: 'JSON' }).click()
+  const content = await readFile(await (await downloading).path(), 'utf8')
+  await expect(page.getByRole('menu')).toBeHidden()
+  const { objects } = JSON.parse(content) as {
+    objects: { points: number[]; pressures?: number[] }[]
+  }
+  return objects.slice(1)
+}
+
+test('records pen pressure, but not for fingers', async ({ page }) => {
+  await sendPen('mousePressed', [300, 300], 0.1)
+  for (let i = 1; i <= 5; i++) await sendPen('mouseMoved', [300 + i * 30, 300], 0.1 + i * 0.15)
+  await sendPen('mouseReleased', [450, 300])
+  await expect(button(page, 'Undo')).toBeEnabled()
+
+  // ペンの直後は、手のひらとの区別のために指では描けない
+  await page.waitForTimeout(1600)
+  await send('touchStart', [300, 400])
+  for (let i = 1; i <= 5; i++) await send('touchMove', [300 + i * 30, 400])
+  await send('touchEnd')
+
+  const [byPen, byFinger] = await exportedStrokes(page)
+  expect(byPen.pressures).toEqual([0.1, 0.25, 0.4, 0.55, 0.7, 0.85])
+  expect(byPen.points).toHaveLength(12)
+  expect(byFinger.pressures).toBeUndefined()
+})
+
+test('ignores the palm while drawing with a pen', async ({ page }) => {
+  const before = await zoom(page)
+
+  // 手のひらが先に触れて動き、ペンで描く間も触れ続ける
+  await send('touchStart', [500, 600])
+  await send('touchMove', [510, 605])
+  await sendPen('mousePressed', [300, 300], 0.5)
+  await sendPen('mouseMoved', [350, 300], 0.5)
+  await send('touchMove', [520, 620])
+  await sendPen('mouseMoved', [400, 300], 0.5)
+  await send('touchStart', [520, 620], [560, 640])
+  await send('touchMove', [500, 600], [600, 700])
+  await sendPen('mouseMoved', [450, 300], 0.5)
+  await sendPen('mouseReleased', [450, 300])
+  await send('touchEnd')
+  // 続けて描くために、ペンより先に手のひらを置く
+  await send('touchStart', [500, 600])
+  await send('touchMove', [530, 610])
+  await send('touchEnd')
+
+  expect(await zoom(page)).toBe(before)
+  const strokes = await exportedStrokes(page)
+  expect(strokes).toHaveLength(1)
+  expect(strokes[0]?.points).toHaveLength(8)
 })
