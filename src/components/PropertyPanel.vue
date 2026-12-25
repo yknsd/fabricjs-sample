@@ -159,7 +159,7 @@ function resetRect() {
 
     <div
       class="flex min-h-0 flex-1 flex-col gap-4 overflow-x-hidden overflow-y-auto px-4 pt-2 pb-4"
-      :class="{ '[container-type:size]': hasList }"
+      :class="{ '@container-size': hasList }"
     >
       <TextPanel v-if="store.panel === 'text'" />
       <DrawPanel v-else-if="store.panel === 'draw'" />
@@ -184,7 +184,7 @@ function resetRect() {
       <DragHandle
         v-for="corner in CORNERS"
         :key="corner.class"
-        class="text-muted-foreground/60 hover:text-foreground absolute size-5 p-[7px] pointer-coarse:size-8"
+        class="text-muted-foreground/60 hover:text-foreground absolute size-5 p-1.75 pointer-coarse:size-8"
         :class="corner.class"
         @start="start"
         @drag="(x, y) => resizeBy(corner.edges, x, y)"

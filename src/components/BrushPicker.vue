@@ -21,7 +21,7 @@ const previews = BRUSH_TYPES.map((type) => ({
 
 <template>
   <div
-    class="short:auto-cols-[2.75rem] short:grid-flow-col short:grid-cols-none short:grid-rows-2 short:overflow-x-auto -mx-1 grid shrink-0 grid-cols-[repeat(auto-fill,minmax(2.25rem,1fr))] gap-1 pointer-coarse:grid-cols-[repeat(auto-fill,minmax(2.75rem,1fr))]"
+    class="short:auto-cols-11 short:grid-flow-col short:grid-cols-none short:grid-rows-2 short:overflow-x-auto -mx-1 grid shrink-0 grid-cols-[repeat(auto-fill,minmax(2.25rem,1fr))] gap-1 pointer-coarse:grid-cols-[repeat(auto-fill,minmax(2.75rem,1fr))]"
     role="radiogroup"
     aria-label="Brush"
   >
