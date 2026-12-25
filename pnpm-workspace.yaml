@@ -1,0 +1,7 @@
+# 公開直後の版（サプライチェーン攻撃の混入が発覚する前の版）を避ける。単位は分（7 日）
+minimumReleaseAge: 10080
+
+overrides:
+  # Fabric を Node.js で動かすときだけ必要な依存
+  fabric>canvas: '-'
+  fabric>jsdom: '-'
