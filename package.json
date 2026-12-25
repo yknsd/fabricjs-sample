@@ -19,8 +19,14 @@
   },
   "packageManager": "pnpm@12.30.1+sha512.d097715d3b7b03933428fe0674dbcebd8feba73d08a05d9e0280138846b4aefecf56d8bf809fca0cd7e7362f28e16cb5fdd5fcd9effd5b44269da9895d4ac7a9",
   "dependencies": {
+    "@erase2d/fabric": "^1.2.3",
+    "@fontsource-variable/geist": "^5.3.1",
+    "@vueuse/core": "^15.1.0",
+    "class-variance-authority": "^0.7.1",
+    "cn": "^0.5.2",
     "fabric": "^7.4.0",
     "pinia": "^4.1.1",
+    "reka-ui": "^2.12.0",
     "vue": "^3.5.47"
   },
   "devDependencies": {
@@ -37,6 +43,7 @@
     "eslint-plugin-vue": "^10.13.0",
     "prettier": "^3.10.3",
     "tailwindcss": "^4.3.5",
+    "tw-animate-css": "^1.5.0",
     "typescript": "~6.0.3",
     "vite": "^8.4.4",
     "vitest": "^5.1.2",

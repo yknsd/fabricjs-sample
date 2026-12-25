@@ -1,4 +1,4 @@
-import { fitScale } from './geometry'
+import { scaleToEdge } from './geometry'
 
 export const ACCEPTED_IMAGE_TYPES = ['image/png', 'image/jpeg']
 export const MAX_FILE_SIZE = 10 * 1024 * 1024
@@ -30,7 +30,7 @@ export async function loadImageFile(file: File): Promise<HTMLCanvasElement> {
   }
 
   try {
-    const scale = Math.min(1, fitScale(bitmap, { max: MAX_SOURCE_EDGE }))
+    const scale = Math.min(1, scaleToEdge(bitmap, MAX_SOURCE_EDGE))
     const canvas = document.createElement('canvas')
     canvas.width = Math.round(bitmap.width * scale)
     canvas.height = Math.round(bitmap.height * scale)
