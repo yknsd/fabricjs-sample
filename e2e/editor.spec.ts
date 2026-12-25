@@ -83,11 +83,14 @@ function savedState(page: Page) {
   )
 }
 
-let pageErrors: Error[]
+let pageErrors: string[]
 
 test.beforeEach(async ({ page }) => {
   pageErrors = []
-  page.on('pageerror', (error) => pageErrors.push(error))
+  page.on('pageerror', (error) => pageErrors.push(error.message))
+  page.on('console', (message) => {
+    if (message.text().includes('Content Security Policy')) pageErrors.push(message.text())
+  })
   await page.goto('/')
   await page.getByLabel('Image file').setInputFiles({
     name: 'photo.png',
@@ -254,10 +257,10 @@ test('restores the draft after a reload', async ({ page }) => {
 
 test('opens a dropped image', async ({ page }) => {
   const data = (await createImage(page)).toString('base64')
-  const transfer = await page.evaluateHandle(async (base64) => {
-    const blob = await (await fetch(`data:image/png;base64,${base64}`)).blob()
+  const transfer = await page.evaluateHandle((base64) => {
+    const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))
     const dataTransfer = new DataTransfer()
-    dataTransfer.items.add(new File([blob], 'dropped.png', { type: 'image/png' }))
+    dataTransfer.items.add(new File([bytes], 'dropped.png', { type: 'image/png' }))
     return dataTransfer
   }, data)
   await page.dispatchEvent('main', 'dragover', { dataTransfer: transfer })
@@ -275,4 +278,24 @@ test('reports a file that is not a readable image', async ({ page }) => {
   })
 
   await expect(page.getByRole('alert')).toContainText('could not be read')
+})
+
+test('blocks requests to other origins', async ({ page }) => {
+  const isBlocked = await page.evaluate(() =>
+    fetch('https://example.com/').then(
+      () => false,
+      () => true,
+    ),
+  )
+
+  expect(isBlocked).toBe(true)
+  expect(pageErrors.splice(0).join()).toContain('connect-src')
+})
+
+test('escapes markup in text exported to SVG', async ({ page }) => {
+  await addText(page, '</text><script>alert(1)</script>', { x: 300, y: 300 })
+
+  const { content } = await exportAs(page, 'SVG')
+  expect(content.toString()).toContain('&lt;script&gt;')
+  expect(content.toString()).not.toContain('<script')
 })

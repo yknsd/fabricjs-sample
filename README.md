@@ -49,6 +49,13 @@ flowchart LR
 - **Fabric.js is loaded on demand.** It is by far the largest dependency and is only needed once an
   image is opened.
 
+### Security
+
+- A Content Security Policy allows only same-origin scripts and blocks all network requests from the
+  page, so an image cannot be sent elsewhere.
+- Only PNG and JPEG files are accepted. SVG files can contain scripts and are rejected.
+- Text is escaped in exported SVG files, which is covered by a browser test.
+
 ## Tech stack
 
 | Tool                       | Reason                                                                         |
