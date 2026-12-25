@@ -65,6 +65,10 @@ flowchart LR
 | Tailwind CSS 4, shadcn-vue | Accessible components whose code can be adapted to the design                  |
 | Vitest, Playwright         | Unit tests for logic, browser tests for canvas interactions and exported files |
 
+## Terms of use
+
+Illegal or harmful use of the demo is prohibited. See the [Terms of Use](https://yknsd.github.io/fabricjs-sample/terms.html).
+
 ## Development
 
 Requires Node.js 24 or later. [Corepack](https://github.com/nodejs/corepack) provides the pinned version of pnpm.

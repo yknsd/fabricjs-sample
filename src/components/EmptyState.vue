@@ -4,6 +4,8 @@ import { ImageUp } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 
 defineEmits<{ open: []; sample: [] }>()
+
+const termsUrl = `${import.meta.env.BASE_URL}terms.html`
 </script>
 
 <template>
@@ -20,6 +22,11 @@ defineEmits<{ open: []; sample: [] }>()
           Try a sample
         </Button>
       </div>
+      <p class="text-muted-foreground mt-6 text-xs">
+        By using this editor, you agree to the
+        <a :href="termsUrl" class="text-foreground underline underline-offset-4">Terms of Use</a>.
+        Illegal or harmful use is prohibited.
+      </p>
     </div>
   </div>
 </template>

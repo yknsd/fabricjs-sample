@@ -40,6 +40,11 @@ export default defineConfig({
       '@': fileURLToPath(new URL('./src', import.meta.url)),
     },
   },
+  build: {
+    rolldownOptions: {
+      input: ['index.html', 'terms.html'],
+    },
+  },
   test: {
     include: ['src/**/*.test.ts'],
   },
