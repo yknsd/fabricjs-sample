@@ -1,4 +1,10 @@
-import { FabricImage, filters } from 'fabric'
+import {
+  FabricImage,
+  filters,
+  getFilterBackend,
+  setFilterBackend,
+  WebGLFilterBackend,
+} from 'fabric'
 
 import { scaleToEdge, type Size } from './geometry'
 import { Comic, Halftone, Manga, Painting, Poster, Sketch } from './shader-filters'
@@ -60,6 +66,24 @@ export function createFilters(name: FilterName, size: Size): AnyFilter[] {
 
 const THUMBNAIL_EDGE = 160
 
+let thumbnailBackend: WebGLFilterBackend | undefined
+
+/**
+ * 既定の作業領域（4096px 四方）は、結果を取り出すたびに全体が転送され、GPU が遅いと画面が止まる。
+ * 小さい画像だけを扱う間は、小さい作業領域に切り替える
+ */
+function withThumbnailBackend<T>(run: () => T): T {
+  const original = getFilterBackend()
+  if (!(original instanceof WebGLFilterBackend)) return run()
+  thumbnailBackend ??= new WebGLFilterBackend({ tileSize: THUMBNAIL_EDGE })
+  setFilterBackend(thumbnailBackend)
+  try {
+    return run()
+  } finally {
+    setFilterBackend(original)
+  }
+}
+
 export function createFilterThumbnails(source: HTMLCanvasElement): Record<FilterName, string> {
   const scale = Math.min(1, scaleToEdge(source, THUMBNAIL_EDGE))
   const small = document.createElement('canvas')
@@ -67,10 +91,14 @@ export function createFilterThumbnails(source: HTMLCanvasElement): Record<Filter
   small.height = Math.max(1, Math.round(source.height * scale))
   small.getContext('2d')?.drawImage(source, 0, 0, small.width, small.height)
 
-  const thumbnails = FILTER_NAMES.map((name) => {
-    const image = new FabricImage(small, { filters: createFilters(name, small) })
-    image.applyFilters()
-    return [name, image.toDataURL()] as const
-  })
+  const thumbnails = withThumbnailBackend(() =>
+    FILTER_NAMES.map((name) => {
+      const image = new FabricImage(small, { filters: createFilters(name, small) })
+      image.applyFilters()
+      const thumbnail = image.toDataURL()
+      image.dispose()
+      return [name, thumbnail] as const
+    }),
+  )
   return Object.fromEntries(thumbnails) as Record<FilterName, string>
 }
