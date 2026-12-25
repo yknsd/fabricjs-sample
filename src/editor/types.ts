@@ -66,5 +66,26 @@ export interface Insets {
 export const EXPORT_FORMATS = ['jpeg', 'png', 'svg', 'json'] as const
 export type ExportFormat = (typeof EXPORT_FORMATS)[number]
 
-export const FILTER_NAMES = ['none', 'sepia', 'grayscale', 'invert', 'noise', 'pixelate'] as const
+export const FILTER_NAMES = [
+  'none',
+  'vivid',
+  'warm',
+  'cool',
+  'faded',
+  'vintage',
+  'sepia',
+  'grayscale',
+  'noir',
+  'duotone',
+  'invert',
+  'manga',
+  'sketch',
+  'comic',
+  'poster',
+  'halftone',
+  'painting',
+  'blur',
+  'noise',
+  'pixelate',
+] as const
 export type FilterName = (typeof FILTER_NAMES)[number]

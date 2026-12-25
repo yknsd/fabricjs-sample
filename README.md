@@ -14,7 +14,7 @@ Images are processed in the browser and are never uploaded.
   and stamps
 - A panel you can move and resize: more hues as it gets wider, more shades as it gets taller
 - An eraser that affects drawings and text but keeps the image
-- Text and image filters
+- Text, and 19 image filters: color grading, manga, sketch, comic, halftone, painting and more
 - Undo and redo, including filter and style changes
 - Pen pressure for the G pen, brush, pencils and crayon, with palm rejection
 - Zoom and pan with a mouse, trackpad, keyboard or two fingers
