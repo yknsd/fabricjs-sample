@@ -189,6 +189,9 @@ importers:
 
   .:
     dependencies:
+      '@erase2d/fabric':
+        specifier: ^1.2.3
+        version: 1.2.3(fabric@7.4.0)
       '@fontsource-variable/geist':
         specifier: ^5.3.1
         version: 5.3.1
@@ -293,6 +296,11 @@ packages:
 
   '@cacheable/utils@2.5.0':
     resolution: {integrity: sha512-buipgOVDkkPXNR5+xBpDw7Zk2n1EvU7qBJCNUcL7rhQ//kfpOXPAvQ511Os0vpLYJ1pZnvudNytkQt2hst3wqA==}
+
+  '@erase2d/fabric@1.2.3':
+    resolution: {integrity: sha512-Zid2GYh8b1vglU0qa3M21Fq4oR53i5QSnxFjgw8q4Nc5XMRfQzoZEVfaoEGKIO7Vg93hcBOKGxpqOt7wgcsTkQ==}
+    peerDependencies:
+      fabric: '>=6.0.0'
 
   '@eslint-community/eslint-utils@4.10.1':
     resolution: {integrity: sha512-cuadcxVFE8sDK6iWJbs8Sn0av2Nrh2QSGQhVlBW9AaAHqHwjWsZHT8LJ4hFGPh7ASBV2deFdM7H/DPjulmh8rg==}
@@ -1626,6 +1634,10 @@ snapshots:
     dependencies:
       hashery: 1.5.1
       keyv: 5.6.0
+
+  '@erase2d/fabric@1.2.3(fabric@7.4.0)':
+    dependencies:
+      fabric: 7.4.0
 
   '@eslint-community/eslint-utils@4.10.1(eslint@10.17.0(jiti@2.7.0))':
     dependencies:

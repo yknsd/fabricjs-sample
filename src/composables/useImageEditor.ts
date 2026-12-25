@@ -20,7 +20,7 @@ interface Options {
 export function useImageEditor(options: Options) {
   const { stage, canvas, source, initialState, getInsets, onSave } = options
   const store = useEditorStore()
-  const { tool, filter, brush, textStyle } = storeToRefs(store)
+  const { tool, filter, brush, eraserWidth, textStyle } = storeToRefs(store)
   // Fabric のオブジェクトを Proxy で包むと、同一性の比較や描画の性能に影響する
   const editor = shallowRef<ImageEditor | null>(null)
 
@@ -37,6 +37,7 @@ export function useImageEditor(options: Options) {
       insets: getInsets(viewport),
       textStyle: textStyle.value,
       brush: brush.value,
+      eraserWidth: eraserWidth.value,
       onSelectionChange: store.syncSelection,
       onToolChange(value) {
         store.tool = value
@@ -51,6 +52,8 @@ export function useImageEditor(options: Options) {
         onSave(state.serialized)
       },
     })
+    // 画像を開く前に選んだツールを引き継ぐ
+    instance.setTool(tool.value)
     editor.value = instance
     if (initialState) await instance.restore(initialState)
   })
@@ -63,6 +66,7 @@ export function useImageEditor(options: Options) {
 
   watch(tool, (value) => editor.value?.setTool(value))
   watch(filter, (value) => editor.value?.setFilter(value))
+  watch(eraserWidth, (value) => editor.value?.setEraserWidth(value))
   // 選択を切り替える前に、変更した設定を元の対象へ反映する
   watch(brush, (value) => editor.value?.setBrush(value), { flush: 'sync' })
   watch(textStyle, (value) => editor.value?.setTextStyle(value), { flush: 'sync' })

@@ -7,6 +7,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import { Button } from '@/components/ui/button'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useImageDrop } from '@/composables/useImageDrop'
+import { createBlankImage } from '@/editor/blank-image'
 import { ACCEPTED_IMAGE_TYPES, ImageFileError, loadImageFile } from '@/editor/image-file'
 import { createSampleImage } from '@/editor/sample-image'
 import { parseState } from '@/editor/state'
@@ -76,6 +77,19 @@ function onFileChange(event: Event) {
   if (file) void open(file)
 }
 
+async function openBlank() {
+  await open(await createBlankImage())
+  store.tool = 'draw'
+}
+
+async function startNew() {
+  // 自動保存は 1 枚分だけなので、新しく始めると今の絵は残らない
+  if (store.canUndo && !window.confirm('Start a new drawing? The current one will be deleted.')) {
+    return
+  }
+  await openBlank()
+}
+
 async function openSample() {
   await open(await createSampleImage())
 }
@@ -90,17 +104,23 @@ onMounted(async () => {
 
 <template>
   <TooltipProvider :delay-duration="400">
-    <main class="bg-muted dark:bg-background relative h-dvh overflow-hidden">
+    <main class="bg-muted dark:bg-background relative h-dvh overflow-hidden select-none">
       <EditorWorkspace
         v-if="image"
         :key="image.id"
         :source="image.source"
         :filename="image.filename"
         :initial-state="image.initialState"
+        @new="startNew"
         @open="fileInput?.click()"
         @save="(state) => autosave(() => saveDraftState(state))"
       />
-      <EmptyState v-else-if="isReady" @open="fileInput?.click()" @sample="openSample" />
+      <EmptyState
+        v-else-if="isReady"
+        @draw="openBlank"
+        @open="fileInput?.click()"
+        @sample="openSample"
+      />
 
       <input
         ref="fileInput"

@@ -5,13 +5,19 @@ Images are processed in the browser and are never uploaded.
 
 **Demo:** https://yknsd.github.io/fabricjs-sample/
 
-![The editor with a text object selected](docs/screenshot.png)
+![A drawing made with the rainbow, grass, flower, bubble, star and heart brushes](docs/screenshot.png)
 
 ## Features
 
-- Text, free drawing and image filters
+- Start from a blank canvas or an image
+- 28 brushes, including a G pen, three pencils and screentone for manga, plus crayon, watercolor
+  and stamps
+- A panel you can move and resize: more hues as it gets wider, more shades as it gets taller
+- An eraser that affects drawings and text but keeps the image
+- Text and image filters
 - Undo and redo, including filter and style changes
-- Zoom and pan with a mouse, trackpad or keyboard
+- Pen pressure for the G pen, brush, pencils and crayon, with palm rejection
+- Zoom and pan with a mouse, trackpad, keyboard or two fingers
 - Open images by file picker, drag and drop, or paste
 - Autosave to IndexedDB, restored on the next visit
 - Export to JPEG, PNG, SVG and JSON. JPEG and PNG keep the source resolution (up to 4096px)
@@ -46,6 +52,9 @@ flowchart LR
   snapshot is used for autosave. The source image never changes, so it is left out of the snapshots.
 - **Scene coordinates are independent of image size.** The longest edge is always 1000 units, so
   text and strokes look the same on small and large images. Export scales back to the source size.
+- **Strokes are data, not shapes.** A stroke stores only its points, brush settings and a random
+  seed. One function turns them into paths for the canvas, SVG export and the brush previews. The
+  brush, color and size can be changed after drawing, and saved data stays small.
 - **Fabric.js is loaded on demand.** It is by far the largest dependency and is only needed once an
   image is opened.
 

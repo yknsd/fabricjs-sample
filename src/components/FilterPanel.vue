@@ -10,7 +10,11 @@ const thumbnails = createFilterThumbnails(props.source)
 </script>
 
 <template>
-  <div class="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Filter">
+  <div
+    class="grid grid-cols-[repeat(auto-fill,minmax(4rem,1fr))] gap-2"
+    role="radiogroup"
+    aria-label="Filter"
+  >
     <label
       v-for="name in FILTER_NAMES"
       :key="name"

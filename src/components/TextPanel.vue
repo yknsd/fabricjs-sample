@@ -59,6 +59,7 @@ const aligns = {
     </SelectContent>
   </Select>
   <SliderField
+    class="shrink-0"
     label="Size"
     :min="12"
     :max="200"
@@ -69,13 +70,13 @@ const aligns = {
     :model-value="store.textStyle.color"
     @update:model-value="store.updateTextStyle({ color: $event })"
   />
-  <div class="flex justify-between">
+  <div class="flex shrink-0 justify-between">
     <div class="flex" role="group" aria-label="Text style">
       <Toggle
         v-for="{ key, label, icon } in styles"
         :key="key"
         size="sm"
-        class="px-1.5"
+        class="px-1.5 pointer-coarse:size-9"
         :aria-label="label"
         :title="label"
         :model-value="store.textStyle[key]"
@@ -89,7 +90,7 @@ const aligns = {
         v-for="align in TEXT_ALIGNS"
         :key="align"
         size="sm"
-        class="px-1.5"
+        class="px-1.5 pointer-coarse:size-9"
         :aria-label="aligns[align].label"
         :title="aligns[align].label"
         :model-value="store.textStyle.align === align"
