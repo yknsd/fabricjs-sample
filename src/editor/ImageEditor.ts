@@ -1,8 +1,7 @@
+import { ClippingGroup, EraserBrush, isTransparent } from '@erase2d/fabric'
 import {
   Canvas,
   FabricImage,
-  Path,
-  PencilBrush,
   Point,
   Rect,
   Textbox,
@@ -12,10 +11,12 @@ import {
   type TPointerEventInfo,
 } from 'fabric'
 
+import { BrushStroke } from './BrushStroke'
 import { createFilters } from './filters'
 import { clamp, fitTransform, scaleToEdge, type Size } from './geometry'
 import { History } from './history'
 import { parseState, type EditorState } from './state'
+import { StrokeBrush } from './StrokeBrush'
 import type {
   BrushStyle,
   ExportFormat,
@@ -49,6 +50,7 @@ export interface ImageEditorOptions {
   insets: Insets
   textStyle: TextStyle
   brush: BrushStyle
+  eraserWidth: number
   onSelectionChange: (selection: Selection | null) => void
   onToolChange: (tool: Tool) => void
   onHistoryChange: (state: HistoryState) => void
@@ -65,6 +67,8 @@ export class ImageEditor {
   readonly #sceneScale: number
   readonly #options: ImageEditorOptions
   readonly #history: History<string>
+  readonly #strokeBrush: StrokeBrush
+  readonly #eraser: EraserBrush
   #insets: Insets
   #isFitted = true
   #tool: Tool = 'select'
@@ -104,8 +108,16 @@ export class ImageEditor {
       evented: false,
     })
     this.#canvas.add(this.#image)
-    this.#canvas.freeDrawingBrush = new PencilBrush(this.#canvas)
-    this.setBrush(options.brush)
+    this.#strokeBrush = new StrokeBrush(this.#canvas, {
+      scene: this.#scene,
+      style: options.brush,
+      onStroke: (stroke) => {
+        this.#add(stroke)
+        this.#commit()
+      },
+    })
+    this.#eraser = new EraserBrush(this.#canvas)
+    this.setEraserWidth(options.eraserWidth)
     this.#history = new History(this.#serialize())
 
     this.#bindEvents()
@@ -121,22 +133,25 @@ export class ImageEditor {
 
   /** 選択中の線と、この後に描く線に適用する */
   setBrush(style: BrushStyle): void {
-    const brush = this.#canvas.freeDrawingBrush
-    if (brush) {
-      brush.color = style.color
-      brush.width = style.width
-    }
+    this.#strokeBrush.setStyle(style)
     const active = this.#canvas.getActiveObject()
-    if (active instanceof Path) {
-      this.#updateObject(active, { stroke: style.color, strokeWidth: style.width })
-    }
+    if (!(active instanceof BrushStroke)) return
+    active.setBrushStyle(style)
+    this.#scheduleCommit()
+  }
+
+  setEraserWidth(width: number): void {
+    this.#eraser.width = width
   }
 
   /** 選択中のテキストと、この後に追加するテキストに適用する */
   setTextStyle(style: TextStyle): void {
     this.#textStyle = style
     const active = this.#canvas.getActiveObject()
-    if (active instanceof Textbox) this.#updateObject(active, toTextboxProps(style))
+    if (!(active instanceof Textbox)) return
+    active.set(toTextboxProps(style))
+    active.setCoords()
+    this.#scheduleCommit()
   }
 
   setFilter(name: FilterName): void {
@@ -198,12 +213,7 @@ export class ImageEditor {
 
     switch (format) {
       case 'svg': {
-        const svg = this.#canvas.toSVG({
-          width: String(this.#source.width),
-          height: String(this.#source.height),
-          viewBox: { x: 0, y: 0, ...this.#scene },
-        })
-        return new Blob([svg], { type: 'image/svg+xml' })
+        return new Blob([this.#toSVG()], { type: 'image/svg+xml' })
       }
       case 'json':
         return new Blob([JSON.stringify(this.#canvas.toJSON())], { type: 'application/json' })
@@ -238,9 +248,9 @@ export class ImageEditor {
       if (e.ctrlKey || e.metaKey) this.zoomBy(Math.exp(-e.deltaY * 0.01), viewportPoint)
       else this.#panBy(new Point(-e.deltaX, -e.deltaY))
     })
-    canvas.on('path:created', ({ path }) => {
-      applyControlStyle(path)
-      this.#commit()
+    this.#eraser.on('end', (event) => {
+      event.preventDefault()
+      void this.#erase(event.detail)
     })
     canvas.on('object:modified', () => {
       this.#commit()
@@ -265,7 +275,8 @@ export class ImageEditor {
   #applyTool(tool: Tool): void {
     this.#tool = tool
     const canvas = this.#canvas
-    canvas.isDrawingMode = tool === 'draw'
+    canvas.isDrawingMode = tool === 'draw' || tool === 'erase'
+    canvas.freeDrawingBrush = tool === 'erase' ? this.#eraser : this.#strokeBrush
     canvas.selection = tool === 'select'
     canvas.skipTargetFind = tool !== 'select' && tool !== 'text'
     canvas.defaultCursor = { pan: 'grab', text: 'text' }[tool as string] ?? 'default'
@@ -279,9 +290,12 @@ export class ImageEditor {
     this.#canvas.requestRenderAll()
   }
 
-  #updateObject(object: FabricObject, props: Partial<FabricObject & TextboxProps>): void {
-    object.set(props)
-    object.setCoords()
+  #add(object: FabricObject): void {
+    object.erasable = true
+    this.#canvas.add(object)
+  }
+
+  #scheduleCommit(): void {
     this.#canvas.requestRenderAll()
     // スライダーの操作中の変化を、1 回分の履歴にまとめる
     clearTimeout(this.#commitTimer)
@@ -302,9 +316,19 @@ export class ImageEditor {
   #addText(point: Point): void {
     const textbox = new Textbox('', { width: TEXTBOX_WIDTH, ...toTextboxProps(this.#textStyle) })
     textbox.setPositionByOrigin(point, 'center', 'center')
-    this.#canvas.add(textbox)
+    this.#add(textbox)
     this.#canvas.setActiveObject(textbox)
     textbox.enterEditing()
+  }
+
+  async #erase(detail: Parameters<EraserBrush['commit']>[0]): Promise<void> {
+    await this.#eraser.commit(detail)
+    // 全て消えた線を残すと、見えないまま選択できてしまう
+    for (const target of detail.targets) {
+      if (await isTransparent(target)) this.#canvas.remove(target)
+    }
+    this.#canvas.requestRenderAll()
+    this.#commit()
   }
 
   #panBy(delta: Point): void {
@@ -326,7 +350,9 @@ export class ImageEditor {
   #serialize(): string {
     // 元画像は変わらないため、履歴ごとに複製しない
     this.#image.excludeFromExport = true
-    const { objects } = this.#canvas.toObject() as { objects: Record<string, unknown>[] }
+    const { objects } = this.#canvas.toObject(['erasable']) as {
+      objects: Record<string, unknown>[]
+    }
     this.#image.excludeFromExport = false
     const state: EditorState = {
       filter: this.#filter,
@@ -344,9 +370,41 @@ export class ImageEditor {
 
     this.#canvas.discardActiveObject()
     this.#canvas.remove(...this.#canvas.getObjects().filter((object) => object !== this.#image))
-    this.#canvas.add(...objects)
+    for (const object of objects) this.#add(object)
     this.#applyFilter(state.filter)
     this.#notifyHistory()
+  }
+
+  #toSVG(): string {
+    const canvas = this.#canvas
+    const objects = canvas.getObjects()
+    // 消しゴムの合成方法は SVG にないため、消した部分がある対象だけを画像にする
+    const flattened = objects.map((object) =>
+      object.clipPath instanceof ClippingGroup ? this.#flatten(object) : object,
+    )
+    canvas.renderOnAddRemove = false
+    try {
+      canvas.remove(...objects)
+      canvas.add(...flattened)
+      return canvas.toSVG({
+        width: String(this.#source.width),
+        height: String(this.#source.height),
+        viewBox: { x: 0, y: 0, ...this.#scene },
+      })
+    } finally {
+      canvas.remove(...flattened)
+      canvas.add(...objects)
+      canvas.renderOnAddRemove = true
+      canvas.requestRenderAll()
+    }
+  }
+
+  #flatten(object: FabricObject): FabricImage {
+    const multiplier = Math.max(1, 1 / this.#sceneScale)
+    const image = object.cloneAsImage({ multiplier, enableRetinaScaling: false })
+    const { x, y } = object.getCenterPoint()
+    image.set({ left: x, top: y, scaleX: 1 / multiplier, scaleY: 1 / multiplier })
+    return image
   }
 
   async #exportRaster(format: 'jpeg' | 'png'): Promise<Blob> {
@@ -384,9 +442,7 @@ export class ImageEditor {
     const active = this.#canvas.getActiveObject()
     if (!active) return null
     if (active instanceof Textbox) return { kind: 'text', style: fromTextbox(active) }
-    if (active instanceof Path) {
-      return { kind: 'path', style: { color: active.stroke as string, width: active.strokeWidth } }
-    }
+    if (active instanceof BrushStroke) return { kind: 'stroke', style: active.brushStyle }
     return { kind: 'multiple' }
   }
 

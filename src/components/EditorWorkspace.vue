@@ -21,7 +21,7 @@ const props = defineProps<{
   filename: string
   initialState: string | null
 }>()
-const emit = defineEmits<{ open: []; save: [state: string] }>()
+const emit = defineEmits<{ new: []; open: []; save: [state: string] }>()
 
 const store = useEditorStore()
 const stage = useTemplateRef('stage')
@@ -65,6 +65,7 @@ useShortcuts({
   h: selectTool('pan'),
   t: selectTool('text'),
   d: selectTool('draw'),
+  e: selectTool('erase'),
   f: selectTool('filter'),
   o: () => {
     emit('open')
@@ -93,6 +94,7 @@ useShortcuts({
     <TopBar
       class="absolute inset-x-3 top-3"
       :filename="filename"
+      @new="$emit('new')"
       @open="$emit('open')"
       @undo="undo"
       @redo="redo"

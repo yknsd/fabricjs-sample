@@ -17,7 +17,7 @@ const store = useEditorStore()
     <Button
       variant="ghost"
       size="lg"
-      class="w-14 px-0 tabular-nums"
+      class="w-14 px-0 tabular-nums max-sm:hidden"
       title="Fit to screen (0)"
       :aria-label="`Fit to screen, current zoom ${Math.round(store.zoom * 100)}%`"
       @click="$emit('fit')"

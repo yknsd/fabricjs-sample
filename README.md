@@ -9,7 +9,10 @@ Images are processed in the browser and are never uploaded.
 
 ## Features
 
-- Text, free drawing and image filters
+- Start from a blank canvas or an image
+- Eight brushes: pen, brush, marker, crayon, spray, rainbow, star and heart
+- An eraser that affects drawings and text but keeps the image
+- Text and image filters
 - Undo and redo, including filter and style changes
 - Zoom and pan with a mouse, trackpad or keyboard
 - Open images by file picker, drag and drop, or paste
@@ -46,6 +49,9 @@ flowchart LR
   snapshot is used for autosave. The source image never changes, so it is left out of the snapshots.
 - **Scene coordinates are independent of image size.** The longest edge is always 1000 units, so
   text and strokes look the same on small and large images. Export scales back to the source size.
+- **Strokes are data, not shapes.** A stroke stores only its points, brush settings and a random
+  seed. One function turns them into paths for the canvas, SVG export and the brush previews. The
+  brush, color and size can be changed after drawing, and saved data stays small.
 - **Fabric.js is loaded on demand.** It is by far the largest dependency and is only needed once an
   image is opened.
 

@@ -2,6 +2,7 @@
 import { Trash2 } from '@lucide/vue'
 
 import DrawPanel from '@/components/DrawPanel.vue'
+import EraserPanel from '@/components/EraserPanel.vue'
 import FilterPanel from '@/components/FilterPanel.vue'
 import TextPanel from '@/components/TextPanel.vue'
 import { Button } from '@/components/ui/button'
@@ -11,7 +12,13 @@ defineProps<{ source: HTMLCanvasElement }>()
 defineEmits<{ remove: [] }>()
 
 const store = useEditorStore()
-const titles = { text: 'Text', draw: 'Drawing', filter: 'Filter', multiple: 'Selection' }
+const titles = {
+  text: 'Text',
+  draw: 'Brush',
+  erase: 'Eraser',
+  filter: 'Filter',
+  multiple: 'Selection',
+}
 </script>
 
 <template>
@@ -35,6 +42,7 @@ const titles = { text: 'Text', draw: 'Drawing', filter: 'Filter', multiple: 'Sel
     </div>
     <TextPanel v-if="store.panel === 'text'" />
     <DrawPanel v-else-if="store.panel === 'draw'" />
+    <EraserPanel v-else-if="store.panel === 'erase'" />
     <FilterPanel v-else-if="store.panel === 'filter'" :source="source" />
     <p v-else class="text-muted-foreground">Drag to move, or use the handles to resize.</p>
   </aside>

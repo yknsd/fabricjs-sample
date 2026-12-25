@@ -10,7 +10,9 @@ interface ExportedObject {
   text?: string
   textAlign?: string
   fontWeight?: string
-  stroke?: string
+  brushType?: string
+  brushColor?: string
+  clipPath?: object
   left: number
   filters?: { type: string }[]
 }
@@ -184,7 +186,10 @@ test('undoes and redoes a stroke with the keyboard', async ({ page }) => {
   await page.keyboard.press('d')
   await button(page, 'Blue').click()
   await drag(page, [300, 250], [500, 350])
-  expect((await exportedObjects(page))[1]).toMatchObject({ type: 'Path', stroke: '#3b82f6' })
+  expect((await exportedObjects(page))[1]).toMatchObject({
+    type: 'BrushStroke',
+    brushColor: '#3b82f6',
+  })
 
   await page.keyboard.press('ControlOrMeta+z')
   await expect(button(page, 'Undo')).toBeDisabled()
