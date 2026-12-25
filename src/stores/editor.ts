@@ -5,7 +5,7 @@ import type { BrushStyle, FilterName, Selection, TextStyle, Tool } from '@/edito
 
 export const FONT_FAMILIES = ['Arial', 'Georgia', 'Times New Roman', 'Courier New', 'Comic Sans MS']
 
-export type Panel = 'text' | 'draw' | 'filter' | 'multiple'
+export type Panel = 'text' | 'draw' | 'erase' | 'filter' | 'multiple'
 
 export const useEditorStore = defineStore('editor', () => {
   const tool = ref<Tool>('select')
@@ -14,7 +14,8 @@ export const useEditorStore = defineStore('editor', () => {
   const canUndo = ref(false)
   const canRedo = ref(false)
   const zoom = ref(1)
-  const brush = ref<BrushStyle>({ color: '#ef4444', width: 8 })
+  const brush = ref<BrushStyle>({ type: 'pen', color: '#ef4444', width: 8 })
+  const eraserWidth = ref(30)
   const textStyle = ref<TextStyle>({
     color: '#ffffff',
     fontFamily: 'Arial',
@@ -27,9 +28,10 @@ export const useEditorStore = defineStore('editor', () => {
   })
 
   const panel = computed<Panel | null>(() => {
-    if (tool.value === 'draw' || tool.value === 'filter') return tool.value
+    if (tool.value === 'draw' || tool.value === 'erase' || tool.value === 'filter')
+      return tool.value
     if (tool.value === 'text' || selectionKind.value === 'text') return 'text'
-    if (selectionKind.value === 'path') return 'draw'
+    if (selectionKind.value === 'stroke') return 'draw'
     return selectionKind.value
   })
 
@@ -45,7 +47,7 @@ export const useEditorStore = defineStore('editor', () => {
   function syncSelection(selection: Selection | null) {
     selectionKind.value = selection?.kind ?? null
     if (selection?.kind === 'text') textStyle.value = selection.style
-    if (selection?.kind === 'path') brush.value = selection.style
+    if (selection?.kind === 'stroke') brush.value = selection.style
   }
 
   /** 画像ごとの状態だけを戻し、色や書式の設定は引き継ぐ */
@@ -65,6 +67,7 @@ export const useEditorStore = defineStore('editor', () => {
     canRedo,
     zoom,
     brush,
+    eraserWidth,
     textStyle,
     panel,
     updateBrush,

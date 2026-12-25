@@ -3,6 +3,32 @@
 @import '@fontsource-variable/geist';
 
 @custom-variant dark (&:is(.dark *));
+/* 設定パネルが低いとき。ブラシの一覧を横に送る形にする */
+@custom-variant short {
+  @container (max-height: 19rem) {
+    @slot;
+  }
+}
+
+/* 絵の上に重ねる部品の背景 */
+@utility glass {
+  @apply bg-card/88 backdrop-blur-md;
+
+  /* 暗い絵に重なっても、補足の文字を読めるコントラストを保つ */
+  &:not(:is(.dark *)) {
+    --muted-foreground: oklch(0.48 0 0);
+  }
+  /* 動かしている間は、置き場所の下にある絵を見せる */
+  &[data-moving='true'] {
+    @apply bg-card/60 backdrop-blur-none;
+  }
+  @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+    &,
+    &[data-moving='true'] {
+      @apply bg-card backdrop-blur-none;
+    }
+  }
+}
 
 @theme inline {
   --font-sans: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
@@ -78,10 +104,40 @@
 }
 
 @layer base {
+  html {
+    /* 描いている間に、引っ張って更新などが動くのを防ぐ */
+    overscroll-behavior: none;
+    -webkit-touch-callout: none;
+  }
+  button,
+  label {
+    touch-action: manipulation;
+  }
   * {
     @apply border-border outline-ring/50;
   }
   body {
     @apply bg-background text-foreground;
+  }
+}
+
+@layer components {
+  .terms {
+    h1 {
+      @apply text-2xl font-medium;
+    }
+    h2 {
+      @apply mt-8 text-base font-medium;
+    }
+    p,
+    ul {
+      @apply mt-3;
+    }
+    ul {
+      @apply list-disc pl-5;
+    }
+    a {
+      @apply underline underline-offset-4;
+    }
   }
 }

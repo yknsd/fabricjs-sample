@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Download, ImageUp, Moon, Redo2, Sun, Undo2 } from '@lucide/vue'
+import { Download, FilePlus, ImageUp, Moon, Redo2, Sun, Undo2 } from '@lucide/vue'
 import { useDark } from '@vueuse/core'
 
 import FloatingBar from '@/components/FloatingBar.vue'
@@ -15,7 +15,7 @@ import { EXPORT_FORMATS, type ExportFormat } from '@/editor/types'
 import { useEditorStore } from '@/stores/editor'
 
 defineProps<{ filename: string }>()
-defineEmits<{ open: []; undo: []; redo: []; export: [format: ExportFormat] }>()
+defineEmits<{ new: []; open: []; undo: []; redo: []; export: [format: ExportFormat] }>()
 
 const store = useEditorStore()
 const isDark = useDark()
@@ -31,6 +31,7 @@ const descriptions: Record<ExportFormat, string> = {
 <template>
   <header class="pointer-events-none flex items-start justify-between gap-2">
     <FloatingBar class="min-w-0">
+      <IconButton label="New drawing" :icon="FilePlus" @click="$emit('new')" />
       <IconButton label="Open image" shortcut="O" :icon="ImageUp" @click="$emit('open')" />
       <h1 class="truncate pr-3 text-sm max-sm:hidden">{{ filename }}</h1>
     </FloatingBar>
@@ -59,7 +60,7 @@ const descriptions: Record<ExportFormat, string> = {
       </FloatingBar>
       <DropdownMenu>
         <DropdownMenuTrigger as-child>
-          <Button class="pointer-events-auto h-11 rounded-xl px-4 shadow-sm">
+          <Button class="pointer-events-auto h-11 rounded-xl px-4 shadow-sm pointer-coarse:h-12.5">
             <Download aria-hidden="true" />
             Export
           </Button>
@@ -68,7 +69,7 @@ const descriptions: Record<ExportFormat, string> = {
           <DropdownMenuItem
             v-for="format in EXPORT_FORMATS"
             :key="format"
-            class="justify-between"
+            class="justify-between pointer-coarse:py-3"
             @select="$emit('export', format)"
           >
             {{ format.toUpperCase() }}

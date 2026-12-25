@@ -24,7 +24,7 @@ withDefaults(
       <Button
         variant="ghost"
         size="icon-lg"
-        class="aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+        class="aria-pressed:bg-primary pointer-coarse:size-10 sm:pointer-coarse:size-11 aria-pressed:text-primary-foreground"
         :aria-label="label"
         :aria-pressed="pressed"
         v-bind="$attrs"

@@ -5,7 +5,7 @@ export class History<T> {
   #future: T[] = []
   readonly #limit: number
 
-  constructor(initial: T, limit = 100) {
+  constructor(initial: T, limit = 50) {
     this.#present = initial
     this.#limit = limit
   }

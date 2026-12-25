@@ -21,9 +21,9 @@ describe('useEditorStore', () => {
     const store = useEditorStore()
     expect(store.panel).toBeNull()
 
-    store.syncSelection({ kind: 'path', style: { color: '#000000', width: 3 } })
+    store.syncSelection({ kind: 'stroke', style: { type: 'crayon', color: '#000000', width: 3 } })
     expect(store.panel).toBe('draw')
-    expect(store.brush).toEqual({ color: '#000000', width: 3 })
+    expect(store.brush).toEqual({ type: 'crayon', color: '#000000', width: 3 })
 
     store.syncSelection({ kind: 'multiple' })
     expect(store.panel).toBe('multiple')
