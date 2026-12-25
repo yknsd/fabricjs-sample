@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 
 import { expect, test, type Page } from '@playwright/test'
 
+import { brushLabel } from '../src/editor/brushes'
 import { BRUSH_TYPES } from '../src/editor/types'
 
 const BRUSHES = BRUSH_TYPES
@@ -65,8 +66,8 @@ test.afterEach(() => {
 
 test('draws with every brush and restores the drawing', async ({ page }) => {
   for (const [index, name] of BRUSHES.entries()) {
-    await page.getByTitle(name, { exact: true }).click()
-    const y = 130 + index * 20
+    await page.getByTitle(brushLabel(name), { exact: true }).click()
+    const y = 120 + index * 18
     await drag(page, [200, y], [500, y])
   }
   expect((await exportedStrokes(page)).map(({ brushType }) => brushType)).toEqual(BRUSHES)
@@ -210,11 +211,41 @@ test('moves the panel over the image and resizes it from every side', async ({ p
   await expect(button(page, 'Undo')).toBeDisabled()
 
   await page.setViewportSize({ width: 1040, height: 640 })
-  const fitted = await box()
-  expect(fitted.right).toBeLessThanOrEqual(1040)
-  expect(fitted.bottom).toBeLessThanOrEqual(640)
+  await expect.poll(async () => (await box()).right).toBeLessThanOrEqual(1040)
+  await expect.poll(async () => (await box()).bottom).toBeLessThanOrEqual(640)
 
   await page.setViewportSize({ width: 1280, height: 720 })
   await panel.getByRole('heading').dblclick()
-  expect(await box()).toEqual(initial)
+  await expect.poll(box).toEqual(initial)
+})
+
+test('shows the image through the panel only when transparency is allowed', async ({ page }) => {
+  const panel = page.getByRole('complementary', { name: 'Brush' })
+  const alpha = () =>
+    panel.evaluate((element) => {
+      const context = document.createElement('canvas').getContext('2d')
+      if (!context) return null
+      context.fillStyle = getComputedStyle(element).backgroundColor
+      context.fillRect(0, 0, 1, 1)
+      return Math.round((context.getImageData(0, 0, 1, 1).data[3] / 255) * 100)
+    })
+  // 指定しないと、テストを実行する端末の設定に左右される
+  const devtools = await page.context().newCDPSession(page)
+  const setReducedTransparency = (value: 'reduce' | 'no-preference') =>
+    devtools.send('Emulation.setEmulatedMedia', {
+      features: [{ name: 'prefers-reduced-transparency', value }],
+    })
+  await setReducedTransparency('no-preference')
+  expect(await alpha()).toBe(88)
+
+  const box = (await panel.boundingBox()) ?? { x: 0, y: 0 }
+  await page.mouse.move(box.x + 150, box.y + 30)
+  await page.mouse.down()
+  await page.mouse.move(box.x - 200, box.y + 60)
+  await expect.poll(alpha).toBe(60)
+  await page.mouse.up()
+  await expect.poll(alpha).toBe(88)
+
+  await setReducedTransparency('reduce')
+  expect(await alpha()).toBe(100)
 })

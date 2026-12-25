@@ -44,7 +44,7 @@ export function circlePath(x: number, y: number, radius: number): string {
   return `M${at(x - radius, y)}a${r} ${r} 0 1 1 ${diameter} 0a${r} ${r} 0 1 1 -${diameter} 0Z`
 }
 
-interface Dab {
+export interface Dab {
   x: number
   y: number
   radius: number

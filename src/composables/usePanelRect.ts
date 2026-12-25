@@ -34,7 +34,7 @@ export const usePanelRect = createSharedComposable(() => {
       const { width, height } = viewportSize.value
       const initial =
         layout.value === 'side'
-          ? { x: width - 300, y: 76, width: 288, height: Math.min(540, height - 160) }
+          ? { x: width - 300, y: 76, width: 288, height: Math.min(584, height - 160) }
           : { x: 12, y: height - 392, width: width - 24, height: 320 }
       return fitRect(stored.value[layout.value] ?? initial, viewportSize.value)
     },

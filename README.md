@@ -10,7 +10,8 @@ Images are processed in the browser and are never uploaded.
 ## Features
 
 - Start from a blank canvas or an image
-- 24 brushes, from pencil, crayon and watercolor to neon, grass and flower stamps
+- 28 brushes, including a G pen, three pencils and screentone for manga, plus crayon, watercolor
+  and stamps
 - A panel you can move and resize: more hues as it gets wider, more shades as it gets taller
 - An eraser that affects drawings and text but keeps the image
 - Text and image filters

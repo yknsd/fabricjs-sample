@@ -8,6 +8,7 @@ import {
   toDabs,
   toPairs,
   walk,
+  type Dab,
 } from './stroke-path'
 import type { BrushStyle, BrushType } from './types'
 
@@ -34,6 +35,48 @@ interface Definition {
   /** 選んだ色に関係なく、決まった色で描く */
   isMulticolor?: boolean
   isStamp?: boolean
+  texture?: Texture
+}
+
+/**
+ * 模様が線の形ではなく、紙の上の位置で決まる描き味。
+ * 途中から描き足しても同じ模様になるため、描いている間は伸びた部分だけを計算できる
+ */
+interface Texture {
+  /** 模様の下に敷く線 */
+  base: (shape: StrokeShape) => Layer[]
+  pattern: (shape: StrokeShape) => Layer
+}
+
+function textured(reach: number, texture: Texture): Definition {
+  const { base, pattern } = texture
+  return { reach, texture, render: (shape) => [...base(shape), pattern(shape)] }
+}
+
+interface Graphite {
+  /** 太さに対する、芯の半径の比率 */
+  radius: number
+  /** 中心と縁で、紙に色が付く割合 */
+  core: number
+  edge: number
+  opacity: number
+  /** 太さに対する、粒の大きさの比率 */
+  grain: number
+}
+
+function graphite(reach: number, lead: Graphite): Definition {
+  return textured(reach, {
+    // 点の間が空いても線がつながって見えるように、薄く敷く
+    base: ({ points, color, width }) => [
+      {
+        d: smoothPath(points),
+        color,
+        strokeWidth: width * lead.radius * 1.6,
+        opacity: lead.opacity * 0.25,
+      },
+    ],
+    pattern: (shape) => renderGraphite(shape, lead),
+  })
 }
 
 function stamp(name: keyof typeof stamps): Definition {
@@ -47,7 +90,9 @@ const definitions: Record<BrushType, Definition> = {
   },
   brush: {
     reach: 1,
-    render: ({ points, color, width }) => [{ d: taperedPath(points, width), color }],
+    render: ({ points, color, width }) => [
+      { d: taperedPath(toDabs(toPairs(points), width)), color },
+    ],
   },
   marker: {
     reach: 1.25,
@@ -55,9 +100,18 @@ const definitions: Record<BrushType, Definition> = {
       { d: smoothPath(points), color, strokeWidth: width * 2.5, opacity: 0.4 },
     ],
   },
-  pencil: { reach: 0.5, render: renderPencil },
+  'g-pen': { reach: 0.7, render: renderGPen },
+  'mechanical-pencil': {
+    reach: 0.2,
+    render: ({ points, color, width }) => [
+      { d: smoothPath(points), color, strokeWidth: width * 0.25, opacity: 0.85 },
+    ],
+  },
+  pencil: graphite(0.6, { radius: 0.4, core: 0.85, edge: 0.35, opacity: 0.8, grain: 0.11 }),
+  'soft-pencil': graphite(1.3, { radius: 1.1, core: 0.6, edge: 0.12, opacity: 0.5, grain: 0.11 }),
+  screentone: textured(2, { base: () => [], pattern: renderScreentone }),
   calligraphy: { reach: 1, render: renderCalligraphy },
-  crayon: { reach: 1.2, render: renderCrayon },
+  crayon: graphite(1, { radius: 0.75, core: 0.85, edge: 0.6, opacity: 0.85, grain: 0.17 }),
   watercolor: { reach: 2, render: renderWatercolor },
   spray: { reach: 2.7, render: renderSpray },
   neon: {
@@ -100,6 +154,15 @@ export function renderStroke(shape: StrokeShape): Layer[] {
   return definitions[shape.type].render(shape)
 }
 
+export function getTexture(type: BrushType): Texture | undefined {
+  return definitions[type].texture
+}
+
+/** 画面に表示する名前 */
+export function brushLabel(type: BrushType): string {
+  return type.replace('-', ' ')
+}
+
 export function isStamp(type: BrushType): boolean {
   return definitions[type].isStamp ?? false
 }
@@ -112,9 +175,8 @@ export function strokeReach({ type, width }: Pick<BrushStyle, 'type' | 'width'>)
   return definitions[type].reach * width
 }
 
-/** 速く動かすほど細くなる筆の線。中心線を細かく分け、円と四角形をつないで作る */
-function taperedPath(points: readonly number[], width: number): string {
-  const dabs = toDabs(toPairs(points), width)
+/** 場所ごとに太さが変わる線。円と四角形をつないで作る */
+function taperedPath(dabs: Dab[]): string {
   let d = ''
   dabs.forEach(({ x, y, radius }, index) => {
     d += circlePath(x, y, radius)
@@ -130,26 +192,6 @@ function taperedPath(points: readonly number[], width: number): string {
       `L${at(x + nx * radius, y + ny * radius)}L${at(px + nx * pr, py + ny * pr)}Z`
   })
   return d
-}
-
-function renderCrayon({ points, color, width, seed }: StrokeShape): Layer[] {
-  const random = createRandom(seed)
-  const grain = Math.max(width * 0.14, 0.8)
-  let d = ''
-  for (const { x, y } of walk(points, Math.max(width * 0.2, 1.5))) {
-    for (let i = 0; i < 7; i++) {
-      const offsetX = (random() * 2 - 1) * width * 0.75
-      const offsetY = (random() * 2 - 1) * width * 0.75
-      const isInside = Math.hypot(offsetX, offsetY) <= width * 0.75
-      const angle = random() * Math.PI
-      if (!isInside) continue
-      d += `M${at(x + offsetX, y + offsetY)}l${at(Math.cos(angle) * grain, Math.sin(angle) * grain)}`
-    }
-  }
-  return [
-    { d: smoothPath(points), color, strokeWidth: width * 1.2, opacity: 0.3 },
-    { d, color, strokeWidth: grain, opacity: 0.85 },
-  ]
 }
 
 function renderSpray({ points, color, width, seed }: StrokeShape): Layer[] {
@@ -182,20 +224,86 @@ function renderRainbow({ points, width }: StrokeShape): Layer[] {
   return layers
 }
 
-/** 少しずつずらした細い線を重ねて、かすれを出す */
-function renderPencil({ points, color, width, seed }: StrokeShape): Layer[] {
-  const random = createRandom(seed)
-  const offset = () => (random() - 0.5) * width * 0.6
-  const lines = [0, 1, 2].map((): number[] => [])
-  for (const [x, y] of toPairs(points)) {
-    for (const line of lines) line.push(x + offset(), y + offset())
+/** 漫画のペン。強弱に加えて、線の始まりと終わりを細くする（入り抜き） */
+function renderGPen({ points, color, width }: StrokeShape): Layer[] {
+  const dabs = toDabs(toPairs(points), width)
+  let total = 0
+  const distances = dabs.map(({ x, y }, index) => {
+    if (index > 0) total += Math.hypot(x - dabs[index - 1].x, y - dabs[index - 1].y)
+    return total
+  })
+  const taper = Math.min(total * 0.4, width * 6)
+  const shaped = dabs.map((dab, index) => {
+    const fromEnd = Math.min(distances[index], total - distances[index])
+    const ratio = taper === 0 ? 1 : Math.min(fromEnd / taper, 1)
+    return { ...dab, radius: dab.radius * 0.65 * (0.1 + 0.9 * Math.sin((ratio * Math.PI) / 2)) }
+  })
+  return [{ d: taperedPath(shaped), color }]
+}
+
+/** 格子の位置だけで決まる、0 以上 1 未満の値 */
+function hashCell(column: number, row: number): number {
+  let h = Math.imul(column, 374761393) ^ Math.imul(row, 668265263)
+  h = Math.imul(h ^ (h >>> 13), 1274126177)
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296
+}
+
+/** 格子の番号を、重複の判定に使う 1 つの数にまとめる */
+const cellKey = (column: number, row: number) => row * 0x100000 + column
+
+/** 紙の凹凸に付く、鉛筆やクレヨンの粉。重ねて塗っても、同じ所が白く残る */
+function renderGraphite({ points, color, width }: StrokeShape, lead: Graphite): Layer {
+  const radius = width * lead.radius
+  const grain = Math.max(width * lead.grain, 0.9)
+  const drawn = new Set<number>()
+  let d = ''
+  for (const { x, y } of walk(points, Math.max(radius * 0.5, 1))) {
+    const lastRow = Math.floor((y + radius) / grain)
+    const lastColumn = Math.floor((x + radius) / grain)
+    for (let row = Math.ceil((y - radius) / grain); row <= lastRow; row++) {
+      for (let column = Math.ceil((x - radius) / grain); column <= lastColumn; column++) {
+        const roughness = hashCell(column, row)
+        if (roughness > lead.core) continue
+        const distance = Math.hypot(column * grain - x, row * grain - y) / radius
+        if (distance > 1 || roughness > lead.core + (lead.edge - lead.core) * distance) continue
+        const key = cellKey(column, row)
+        if (drawn.has(key)) continue
+        drawn.add(key)
+        // 格子の並びが見えないように、少しずらす
+        const offsetX = (hashCell(row, column) - 0.5) * grain
+        const offsetY = (roughness - 0.5) * grain
+        d += `M${at(column * grain + offsetX, row * grain + offsetY)}h.1`
+      }
+    }
   }
-  return lines.map((line) => ({
-    d: smoothPath(line),
-    color,
-    strokeWidth: width * 0.3,
-    opacity: 0.55,
-  }))
+  return { d, color, strokeWidth: grain * 1.15, opacity: lead.opacity }
+}
+
+/** 斜め 45 度に並ぶ網点。並びは位置で決まるため、重ねて塗ってもずれない */
+function renderScreentone({ points, color, width }: StrokeShape): Layer {
+  const pitch = Math.min(width * 0.6, 7)
+  const dot = pitch * 0.3
+  const radius = width * 2 - dot
+  // 45 度の網点は、1 行おきに半分ずらした格子と同じ
+  const rowHeight = pitch * Math.SQRT1_2
+  const columnWidth = pitch * Math.SQRT2
+  const drawn = new Set<number>()
+  let d = ''
+  for (const { x, y } of walk(points, Math.max(width * 0.4, 1))) {
+    for (let row = Math.ceil((y - radius) / rowHeight); row * rowHeight <= y + radius; row++) {
+      const shift = row % 2 === 0 ? 0 : 0.5
+      const first = Math.ceil((x - radius) / columnWidth - shift)
+      for (let column = first; (column + shift) * columnWidth <= x + radius; column++) {
+        const dotX = (column + shift) * columnWidth
+        const dotY = row * rowHeight
+        const key = cellKey(column, row)
+        if (drawn.has(key) || Math.hypot(dotX - x, dotY - y) > radius) continue
+        drawn.add(key)
+        d += circlePath(dotX, dotY, dot)
+      }
+    }
+  }
+  return { d, color }
 }
 
 /** 斜めに持った平らなペン先。動かす向きで太さが変わる */

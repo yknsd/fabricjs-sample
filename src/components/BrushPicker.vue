@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { isStamp, renderStroke } from '@/editor/brushes'
+import { brushLabel, isStamp, renderStroke } from '@/editor/brushes'
 import { BRUSH_TYPES, type BrushType } from '@/editor/types'
 
 const model = defineModel<BrushType>({ required: true })
@@ -28,7 +28,7 @@ const previews = BRUSH_TYPES.map((type) => ({
     <label
       v-for="{ type, layers } in previews"
       :key="type"
-      :title="type"
+      :title="brushLabel(type)"
       class="has-checked:bg-foreground/10 hover:bg-muted has-focus-visible:ring-ring relative flex cursor-pointer items-center rounded-md py-1 has-focus-visible:ring-2 has-focus-visible:ring-inset pointer-coarse:min-h-10"
     >
       <input
@@ -37,7 +37,7 @@ const previews = BRUSH_TYPES.map((type) => ({
         name="brush"
         class="sr-only"
         :value="type"
-        :aria-label="type"
+        :aria-label="brushLabel(type)"
       />
       <svg viewBox="4 4 52 32" class="w-full" aria-hidden="true">
         <path

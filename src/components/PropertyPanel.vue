@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Trash2 } from '@lucide/vue'
 import { useElementSize } from '@vueuse/core'
-import { computed, useTemplateRef } from 'vue'
+import { computed, ref, useTemplateRef } from 'vue'
 
 import DragHandle from '@/components/DragHandle.vue'
 import DrawPanel from '@/components/DrawPanel.vue'
@@ -10,6 +10,7 @@ import FilterPanel from '@/components/FilterPanel.vue'
 import TextPanel from '@/components/TextPanel.vue'
 import { Button } from '@/components/ui/button'
 import { usePanelRect } from '@/composables/usePanelRect'
+import { brushLabel } from '@/editor/brushes'
 import { fitRect, MARGIN, resizeRect, type Edges, type Rect } from '@/lib/rect'
 import { useEditorStore } from '@/stores/editor'
 
@@ -55,9 +56,20 @@ const position = computed(() => {
 })
 
 let initial: Rect = rect.value
+const isMoving = ref(false)
 
 function start() {
   initial = position.value
+}
+
+function startMove() {
+  start()
+  isMoving.value = true
+}
+
+function endMove() {
+  isMoving.value = false
+  emit('moved')
 }
 
 function moveBy(x: number, y: number) {
@@ -95,7 +107,7 @@ function resetRect() {
   <aside
     v-if="store.panel"
     ref="root"
-    class="bg-card pointer-events-auto absolute flex flex-col rounded-xl border text-sm shadow-md"
+    class="glass pointer-events-auto absolute flex flex-col rounded-xl border text-sm shadow-md"
     :style="{
       left: `${position.x}px`,
       top: `${position.y}px`,
@@ -103,14 +115,15 @@ function resetRect() {
       height: hasPalette ? `${position.height}px` : undefined,
       maxHeight: `${viewport.height - MARGIN * 2}px`,
     }"
+    :data-moving="isMoving"
     :aria-label="titles[store.panel]"
   >
     <DragHandle
       class="relative flex shrink-0 cursor-grab items-center justify-between px-4 pt-4 pb-2 active:cursor-grabbing"
       title="Drag to move, double-click to reset"
-      @start="start"
+      @start="startMove"
       @drag="moveBy"
-      @end="$emit('moved')"
+      @end="endMove"
       @dblclick="resetRect"
     >
       <button
@@ -126,7 +139,7 @@ function resetRect() {
         <span
           v-if="store.panel === 'draw'"
           class="text-muted-foreground ml-2 inline-block font-normal first-letter:uppercase"
-          >{{ store.brush.type }}</span
+          >{{ brushLabel(store.brush.type) }}</span
         >
       </h2>
       <Button

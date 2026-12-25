@@ -17,13 +17,17 @@ export interface TextStyle {
 
 export const BRUSH_TYPES = [
   'pen',
+  'g-pen',
+  'mechanical-pencil',
   'pencil',
+  'soft-pencil',
   'brush',
   'calligraphy',
   'marker',
   'crayon',
   'watercolor',
   'spray',
+  'screentone',
   'neon',
   'dashed',
   'dotted',

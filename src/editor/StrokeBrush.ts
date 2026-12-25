@@ -1,6 +1,6 @@
 import { BaseBrush, type Canvas, type Point, type TPointerEvent } from 'fabric'
 
-import { renderStroke, type StrokeShape } from './brushes'
+import { getTexture, renderStroke, type StrokeShape } from './brushes'
 import { BrushStroke, drawLayers } from './BrushStroke'
 import type { Size } from './geometry'
 import type { BrushStyle } from './types'
@@ -18,6 +18,9 @@ interface Options {
 export class StrokeBrush extends BaseBrush {
   readonly #options: Options
   #shape: StrokeShape | null = null
+  readonly #pattern = createContext()
+  /** 模様に描き終えた座標の数と、そのときの表示位置 */
+  #patterned = { length: 0, view: '' }
 
   constructor(canvas: Canvas, options: Options) {
     super(canvas)
@@ -35,6 +38,7 @@ export class StrokeBrush extends BaseBrush {
       points: [],
       seed: Math.floor(Math.random() * 2 ** 31),
     }
+    this.#patterned = { length: 0, view: '' }
     this.#addPoint(pointer)
     this._render()
   }
@@ -66,8 +70,37 @@ export class StrokeBrush extends BaseBrush {
     context.beginPath()
     context.rect(0, 0, width, height)
     context.clip()
-    drawLayers(context, renderStroke(this.#shape))
+    this.#drawShape(context, this.#shape)
     context.restore()
+  }
+
+  #drawShape(context: CanvasRenderingContext2D, shape: StrokeShape): void {
+    const texture = getTexture(shape.type)
+    if (!texture) {
+      drawLayers(context, renderStroke(shape))
+      return
+    }
+    drawLayers(context, texture.base(shape))
+
+    const pattern = this.#pattern
+    const view = context.getTransform()
+    if (this.#patterned.view !== view.toString()) {
+      // 大きさの代入は、描いた内容も消す
+      pattern.canvas.width = context.canvas.width
+      pattern.canvas.height = context.canvas.height
+      pattern.setTransform(view)
+      this.#patterned = { length: 0, view: view.toString() }
+    }
+    // 前回の最後の点から描き、線をつなげる
+    const points = shape.points.slice(Math.max(this.#patterned.length - 2, 0))
+    const layer = texture.pattern({ ...shape, points })
+    this.#patterned.length = shape.points.length
+    // 継ぎ目が濃くならないように、不透明で描いてから、まとめて透かす
+    drawLayers(pattern, [{ ...layer, opacity: 1 }])
+
+    context.setTransform(1, 0, 0, 1, 0, 0)
+    context.globalAlpha = layer.opacity ?? 1
+    context.drawImage(pattern.canvas, 0, 0)
   }
 
   #addPoint({ x, y }: Point): boolean {
@@ -81,6 +114,12 @@ export class StrokeBrush extends BaseBrush {
     this.#shape.points = [...points, Math.round(x * 10) / 10, Math.round(y * 10) / 10]
     return true
   }
+}
+
+function createContext(): CanvasRenderingContext2D {
+  const context = document.createElement('canvas').getContext('2d')
+  if (!context) throw new Error('Canvas is not supported')
+  return context
 }
 
 function isPrimary(event: TPointerEvent): boolean {

@@ -48,17 +48,43 @@ describe.each(BRUSH_TYPES)('renderStroke: %s', (type) => {
 })
 
 describe('renderStroke', () => {
-  it.each(['crayon', 'spray', 'star'] as const)('varies %s with the seed', (type) => {
+  it.each(['spray', 'confetti', 'star'] as const)('varies %s with the seed', (type) => {
     expect(renderStroke({ ...line, type })).not.toEqual(renderStroke({ ...line, type, seed: 2 }))
   })
 
   it('does not move grains already drawn when the line gets longer', () => {
-    const crayon = { ...line, type: 'crayon' } as const
-    const grains = (shape: StrokeShape) => renderStroke(shape)[1]?.d ?? ''
-    const before = grains(crayon)
-    const after = grains({ ...crayon, points: [...line.points, 300, 90] })
+    const spray = { ...line, type: 'spray' } as const
+    const grains = (shape: StrokeShape) => renderStroke(shape)[0]?.d ?? ''
+    const before = grains(spray)
+    const after = grains({ ...spray, points: [...line.points, 300, 90] })
 
     expect(before).not.toBe('')
     expect(after.startsWith(before)).toBe(true)
   })
+
+  it('makes both ends of a G pen line thinner than the middle', () => {
+    const [layer] = renderStroke({ ...line, type: 'g-pen', points: [0, 0, 20, 0, 40, 0, 60, 0] })
+    const radii = [...layer.d.matchAll(/a([\d.]+) /g)].map(([, radius]) => Number(radius))
+    const middle = Math.max(...radii)
+
+    expect(radii[0]).toBeLessThan(middle / 3)
+    expect(radii.at(-1)).toBeLessThan(middle / 3)
+  })
+
+  it.each(['pencil', 'soft-pencil', 'crayon', 'screentone'] as const)(
+    'keeps the texture of %s aligned between separate strokes',
+    (type) => {
+      const dots = (points: number[]) =>
+        new Set(
+          renderStroke({ ...line, type, points })
+            .at(-1)
+            ?.d.match(/M[^ha]+/g),
+        )
+      const first = dots([0, 0, 100, 0])
+      const second = dots([50, 0, 150, 0])
+      const shared = [...second].filter((dot) => first.has(dot))
+
+      expect(shared.length).toBeGreaterThan(second.size * 0.4)
+    },
+  )
 })
